@@ -1,0 +1,15 @@
+# Local build and test output
+dist/
+preview/
+coverage/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+
+# Never commit the vehicle SDK or on-car state
+oap-sdk/
+data/
+*.local.json
+.env*
