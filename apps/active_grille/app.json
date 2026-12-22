@@ -1,0 +1,58 @@
+{
+  "id": "active_grille",
+  "title": "Active Grille",
+  "version": "0.1.0",
+  "description": "Проверка жалюзи радиатора BMW X3 G01 LCI. Статусы, ошибки и сравнение счётчиков DME8FF_R. Только чтение, без управления приводами.",
+  "vendor": "DzimaSh",
+  "loggingId": "AGX3",
+  "mguHmi": [
+    "ID7"
+  ],
+  "autostart": false,
+  "signals": {
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "vehicle sleep state",
+      "VehicleCondition": "rs",
+      "vehicleConditionNoCrc": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Active Grille",
+      "buttons": [
+        [
+          "BTN_TOP",
+          "Верхние"
+        ],
+        [
+          "BTN_BOTTOM",
+          "Нижние"
+        ],
+        [
+          "BTN_BOTH",
+          "Обе секции"
+        ],
+        [
+          "BTN_PAGE",
+          "Далее"
+        ]
+      ]
+    }
+  ],
+  "settings": [],
+  "config": {}
+}

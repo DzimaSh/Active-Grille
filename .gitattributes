@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.zip binary
+# Dictionary whitespace is part of the kit's compression format.
+kit/runtime/qrlog-dict-1.txt binary

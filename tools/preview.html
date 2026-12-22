@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Active Grille · Демо</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;place-items:center;min-height:100vh;background:#030a13;color:#f4f9ff;font:16px/1.5 system-ui,sans-serif}
+main{width:min(96vw,1280px);padding:16px 0}
+h1{font-size:clamp(22px,3vw,34px);letter-spacing:-.03em;margin:0 0 .4em}
+small{font-size:.52em;font-weight:500;letter-spacing:.03em;color:#78daff;margin-left:.5em}
+p{color:#afc5da;margin:.6em 0 1.4em;font-size:clamp(13px,1.4vw,16px)}
+section{border:1px solid #26435e;border-radius:20px;overflow:hidden;background:#07111f}
+img{width:100%;display:block;aspect-ratio:1600/520}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:1%;padding:1% 2.5% 2%}
+button{border:1px solid #36577a;background:#17314e;font:inherit;font-size:clamp(12px,1.8vw,24px);padding:4% 0;color:inherit;border-radius:9px;cursor:pointer}
+button[aria-pressed=true]{background:#0763ac;border-color:#5fd1ff}
+button:hover,button:focus-visible{outline:2px solid #78daff;outline-offset:1px}
+</style>
+</head>
+<body>
+<main>
+<h1>Active Grille <small>iDrive 7 · Демо</small></h1>
+<p>Пример на вымышленных данных. Эти кнопки переключают экраны без подключения к автомобилю.</p>
+<section><img id="frame" alt="Пример экрана Active Grille"><nav aria-label="Управление"><!--CONTROLS--></nav></section>
+<p id="info" role="status"></p>
+</main>
+<script>
+const frames = /*FRAMES*/;
+let scope = 'both', page = 0;
+const buttons = Array.from(document.querySelectorAll('button'));
+function show() {
+  const count = frames[scope].length;
+  document.querySelector('#frame').src = 'data:image/png;base64,'+frames[scope][page];
+  buttons.slice(0,3).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===scope)));
+  document.querySelector('#info').textContent = 'Экран '+(page+1)+' из '+count+'. Нажмите «Далее», чтобы посмотреть остальные показания.';
+}
+buttons.forEach(b=>b.onclick = () => {
+  if(b.dataset.page === 'next') page = (page+1)%frames[scope].length;
+  else { scope = b.dataset.page; page = 0; }
+  show();
+});
+show();
+</script>
+</body></html>

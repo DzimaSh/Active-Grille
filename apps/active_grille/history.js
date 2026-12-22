@@ -1,0 +1,55 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+// Six lifetime counters per channel. A reset, unread field or overflow
+// invalidates the comparison for that direction. Never substitute zero.
+function delta(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== 3 || b.length !== 3) return null;
+    let sum = 0;
+    for (let i = 0; i < 3; i++) {
+        if (!Number.isInteger(a[i]) || !Number.isInteger(b[i]) || a[i] < b[i] ||
+            b[i] < 0 || a[i] >= 0xFFFFFFFF) return null;
+        sum += a[i] - b[i];
+    }
+    return sum;
+}
+function compare(now, prev) {
+    return [0, 1].map(i => {
+        const a = now && now.counters[i], b = prev && prev.counters[i];
+        return { open: delta(a && a.open, b && b.open), closed: delta(a && a.closed, b && b.closed) };
+    });
+}
+function good(entry) {
+    return entry && Number.isFinite(entry.time) && entry.time > 0 &&
+        Array.isArray(entry.counters) && entry.counters.length === 2 &&
+        entry.counters.every(c => c && ['open','closed'].every(key => Array.isArray(c[key]) &&
+            c[key].length === 3 && c[key].every(n => n === null ||
+                (Number.isInteger(n) && n >= 0 && n <= 0xFFFFFFFF)))) &&
+        (entry.faults === null || (Number.isInteger(entry.faults) && entry.faults >= 0)) &&
+        (entry.angle === null || Number.isFinite(entry.angle));
+}
+function history(dir) {
+    const file = path.join(dir,'grille-v1.json');
+    let rows = [];
+    try {
+        if (fs.statSync(file).size < 32000) {
+            const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+            if (Array.isArray(saved)) rows = saved.filter(good).slice(0,8);
+        }
+    } catch (_) { /* Missing or damaged local state: establish a new baseline. */ }
+    function save(scan) {
+        const entry = { time:scan.time, counters:scan.counters, angle:scan.angle,
+            faults:scan.faults === null ? null : scan.faults.length };
+        if (!good(entry)) return false;
+        const pending = [entry].concat(rows).slice(0,8);
+        try {
+            fs.writeFileSync(file + '.tmp', JSON.stringify(pending), {mode:0o600});
+            fs.renameSync(file + '.tmp',file);
+            rows = pending;
+            return true;
+        } catch (_) { return false; }
+    }
+    return { save, list: () => rows.slice() };
+}
+module.exports = { history, compare, delta };

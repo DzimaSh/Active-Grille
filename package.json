@@ -1,0 +1,13 @@
+{
+  "name": "active-grille-id7",
+  "description": "Read-only radiator shutter diagnostics for iDrive 7 and DME8FF_R.",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "python3 -B kit/tools/build.py",
+    "test": "npm run build && node --test tests/*.test.js && python3 -B tests/package_test.py",
+    "preview": "node tools/preview.js",
+    "usb": "python3 -B tools/usb.py"
+  },
+  "engines": { "node": ">=22.12.0" }
+}
