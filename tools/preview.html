@@ -4,44 +4,52 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
-<title>Active Grille · Демо</title>
+<title>Active Grille · iDrive 7</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;display:grid;place-items:center;min-height:100vh;background:#030a13;color:#f4f9ff;font:16px/1.5 system-ui,sans-serif}
-main{width:min(96vw,1280px);padding:16px 0}
-h1{font-size:clamp(22px,3vw,34px);letter-spacing:-.03em;margin:0 0 .4em}
-small{font-size:.52em;font-weight:500;letter-spacing:.03em;color:#78daff;margin-left:.5em}
-p{color:#afc5da;margin:.6em 0 1.4em;font-size:clamp(13px,1.4vw,16px)}
-section{border:1px solid #26435e;border-radius:20px;overflow:hidden;background:#07111f}
+body{margin:0;display:grid;place-items:center;min-height:100vh;background:#050609;color:#f6f7fb;font:16px/1.5 system-ui,sans-serif}
+main{width:min(97vw,1280px);padding:16px 0}
+h1{font-size:clamp(21px,3vw,32px);letter-spacing:-.03em;margin:0}
+header{display:flex;align-items:center;justify-content:space-between;margin:0 1.5% 1.6%}
+select{font:inherit;color:#f3f5fc;border:1px solid #3c4651;border-radius:4px;padding:.3em .6em;background:#141a22}
+p{color:#b4bdcb;margin:1.2em 1.5%;font-size:clamp(13px,1.4vw,16px)}
+section{border:1px solid #28303b;overflow:hidden;background:#04070b}
 img{width:100%;display:block;aspect-ratio:1600/520}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:1%;padding:1% 2.5% 2%}
-button{border:1px solid #36577a;background:#17314e;font:inherit;font-size:clamp(12px,1.8vw,24px);padding:4% 0;color:inherit;border-radius:9px;cursor:pointer}
-button[aria-pressed=true]{background:#0763ac;border-color:#5fd1ff}
-button:hover,button:focus-visible{outline:2px solid #78daff;outline-offset:1px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:.5%;padding:0 2% 1%}
+button{border:none;background:linear-gradient(#161e29,#0c1119);font:inherit;font-size:clamp(12px,1.95vw,25px);padding:4% 0;color:inherit;cursor:pointer}
+button:hover,button:focus-visible,button:active{background:linear-gradient(#2d1822,#7b192a 60%,#c31e35);box-shadow:inset 0 -2px #ff786e}
+@media(max-width:600px){select{font-size:13px}header{margin-bottom:4%}}
 </style>
 </head>
 <body>
 <main>
-<h1>Active Grille <small>iDrive 7 · Демо</small></h1>
-<p>Пример на вымышленных данных. Эти кнопки переключают экраны без подключения к автомобилю.</p>
-<section><img id="frame" alt="Пример экрана Active Grille"><nav aria-label="Управление"><!--CONTROLS--></nav></section>
-<p id="info" role="status"></p>
+<header><h1>Active Grille</h1>
+<select aria-label="Язык / Мова / Language">
+<option value="ru">Русский</option><option value="be">Беларуская</option><option value="en">English</option>
+</select></header>
+<section><img id="frame" alt="Active Grille"><nav><button></button><button></button><button></button><button></button></nav></section>
+<p id="info"></p>
 </main>
 <script>
-const frames = /*FRAMES*/;
-let scope = 'both', page = 0;
+const data = /*DATA*/;
+const notes = {
+ ru:'Демо без подключения к автомобилю. Все показания вымышлены.',
+ be:'Дэма без падключэння да аўтамабіля. Усе паказанні выдуманыя.',
+ en:'Offline demo. These example readings do not come from a vehicle.'
+};
 const buttons = Array.from(document.querySelectorAll('button'));
-function show() {
-  const count = frames[scope].length;
-  document.querySelector('#frame').src = 'data:image/png;base64,'+frames[scope][page];
-  buttons.slice(0,3).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===scope)));
-  document.querySelector('#info').textContent = 'Экран '+(page+1)+' из '+count+'. Нажмите «Далее», чтобы посмотреть остальные показания.';
+const picker = document.querySelector('select');
+let current;
+function show(id) {
+  current = data.screens[id];
+  picker.value = current.lang;
+  document.documentElement.lang = current.lang;
+  document.querySelector('#frame').src = 'data:image/png;base64,'+data.images[current.image];
+  document.querySelector('#info').textContent = notes[current.lang];
+  buttons.forEach((b,i)=>{ b.textContent = current.labels[i]; });
 }
-buttons.forEach(b=>b.onclick = () => {
-  if(b.dataset.page === 'next') page = (page+1)%frames[scope].length;
-  else { scope = b.dataset.page; page = 0; }
-  show();
-});
-show();
+buttons.forEach((b,i)=>{ b.onclick = ()=>show(current.links[i]); });
+picker.onchange = ()=>show('both/'+picker.value+'/0/summary');
+show(data.start);
 </script>
 </body></html>

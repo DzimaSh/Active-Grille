@@ -1,0 +1,144 @@
+name: CI and release
+
+'on':
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ci:
+    name: CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
+      publish: ${{ steps.manifest.outputs.publish }}
+      artifact: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Check version and detect a release
+        id: manifest
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          manifest=apps/active_grille/app.json
+          version=$(jq -er '.version' "$manifest")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(jq -er '.version' package.json)" == "$version" ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          publish=false
+          if [[ "$GITHUB_REF" == refs/heads/master ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              publish=true
+            elif [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ ]]; then
+              # Compare both ends of a multi-commit push, including a merged PR.
+              if git cat-file -e "$BEFORE:$manifest" 2>/dev/null; then
+                previous=$(git show "$BEFORE:$manifest" | jq -er '.version')
+                if dpkg --compare-versions "$version" gt "$previous"; then
+                  publish=true
+                fi
+              else
+                echo "::notice::Missing previous manifest. Use Run workflow on master to release."
+              fi
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests including the legacy emulator
+        run: npm test
+      - run: npm run usb
+      - run: npm run preview
+      - name: Check release files
+        env:
+          VERSION: ${{ steps.manifest.outputs.version }}
+        run: |
+          test -s "dist/active_grille@$VERSION.tgz"
+          test -s dist/Active-Grille-Demo.html
+          cd downloads
+          shasum -a 256 -c "Active-Grille-$VERSION-USB.zip.sha256"
+
+      - name: Save tested files
+        id: bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Active-Grille-${{ steps.manifest.outputs.version }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            downloads/Active-Grille-${{ steps.manifest.outputs.version }}-USB.zip
+            downloads/Active-Grille-${{ steps.manifest.outputs.version }}-USB.zip.sha256
+            dist/active_grille@${{ steps.manifest.outputs.version }}.tgz
+            dist/Active-Grille-Demo.html
+            docs/releases/${{ steps.manifest.outputs.version }}.md
+
+  release:
+    name: Release
+    needs: ci
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.ci.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.ci.outputs.version }}
+      cancel-in-progress: false
+    steps:
+      - name: Download this run's tested files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+          artifact-ids: ${{ needs.ci.outputs.artifact }}
+
+      - name: Create a new tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.ci.outputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$VERSION"
+          api="repos/$GITHUB_REPOSITORY"
+          refs=$(gh api "$api/git/matching-refs/tags/$tag" --jq '.[].ref')
+          releases=$(gh api --paginate "$api/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs" || grep -Fxq "$tag" <<< "$releases"; then
+            echo "::notice::$tag already has a tag or release. Nothing changed."
+            exit 0
+          fi
+
+          notes="docs/releases/$VERSION.md"
+          assets=("downloads/Active-Grille-$VERSION-USB.zip" "downloads/Active-Grille-$VERSION-USB.zip.sha256"
+                  "dist/active_grille@$VERSION.tgz" dist/Active-Grille-Demo.html)
+          for file in "$notes" "${assets[@]}"; do
+            test -s "$file" || { echo "::error::Missing $file"; exit 1; }
+          done
+
+          head=$(gh api "$api/git/ref/heads/master" --jq '.object.sha')
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::master has advanced. Run the workflow again on master to release."
+            exit 0
+          fi
+          # Create only. An existing tag, even one created during this job, cannot be moved.
+          gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Active Grille $tag" --notes-file "$notes" "${assets[@]}"

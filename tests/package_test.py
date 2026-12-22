@@ -23,7 +23,8 @@ def load(path):
 
 
 def run_builder(folder, script, args):
-    env = dict(os.environ, MGU_SOMEIP_CATALOG=str(folder / "absent-catalog"))
+    # A branch build must also work without Node or other host tools.
+    env = dict(os.environ, PATH="", MGU_SOMEIP_CATALOG=str(folder / "absent-catalog"))
     subprocess.run([sys.executable, "-B", script, *args], cwd=folder, env=env, check=True)
 
 
@@ -75,6 +76,9 @@ class StorePackage(unittest.TestCase):
         item, = catalog["components"]
         self.assertEqual((item["id"], item["version"], item["kind"]), (APP, self.spec["version"], "app"))
         self.assertEqual(item["mguHmi"], ["ID7"])
+        self.assertEqual(item["texts"], self.spec["texts"])
+        for language in ("be", "en"):
+            self.assertTrue(item["texts"][language]["description"])
         self.assertNotIn("build", item)
         self.assertNotIn("requires", item)
         self.assertEqual(self.first, self.package.read_bytes())
@@ -135,13 +139,34 @@ class StorePackage(unittest.TestCase):
         variants, = app["variantGroups"]
         image = Path("rhmiData") / variants["resourcesPath"] / entry["icon"]
         self.assertEqual(self.files[image.as_posix()], (ROOT / "apps" / APP / "icon.png").read_bytes())
-        bundle = read(Path(variants["stringsPath"]) / "ru_RU.json")
-        self.assertEqual(bundle, read(Path(variants["stringsPath"]) / "en_GB.json"))
-        self.assertEqual(bundle[entry["textId"]], self.spec["title"])
-        buttons = {c["name"] for state in states.values() for c in state["components"].values()}
-        for name, label in self.spec["screens"][0]["buttons"]:
-            self.assertIn(name, buttons)
-            self.assertIn(label, bundle.values())
+        self.assertEqual(app["defaultLanguage"], "en_GB")
+        screen = self.spec["screens"][0]
+        labels = screen["buttonTexts"]
+        self.assertEqual(set(labels), {"be", "ru", "en"})
+        self.assertEqual(labels["ru"], [label for _, label in screen["buttons"]])
+        self.assertEqual(len(labels["be"]), len(screen["buttons"]))
+        self.assertTrue(any("і" in label for label in labels["be"]))
+        buttons = {c["name"]: c for state in states.values() for c in state["components"].values()}
+        text_ids = [buttons[name]["rows"][0]["Text"]["value"] for name, _ in screen["buttons"]]
+        texts = (Path("rhmiData") / variants["stringsPath"]).as_posix()
+        languages = {Path(p).stem for p in self.files if p.startswith(texts + "/")}
+        self.assertEqual(len(languages), 33)
+        self.assertTrue({"ru_RU", "en_GB", "en_US"} <= languages)
+        self.assertNotIn("be_BY", languages)
+        for language in languages:
+            bundle = read(Path(variants["stringsPath"]) / (language + ".json"))
+            self.assertEqual(bundle[entry["textId"]], self.spec["title"])
+            expected = labels["ru" if language == "ru_RU" else "en"]
+            self.assertEqual([bundle[key] for key in text_ids], expected, language)
+
+    def test_language_resources(self):
+        runtime = json.loads(self.files["javascript/kit/app-spec.json"])
+        self.assertEqual(runtime["screens"], self.spec["screens"])
+        self.assertEqual(json.loads(self.files["javascript/kit/locale.json"])["language"], "ru")
+        for source in (self.checkout / "apps" / APP).glob("*.js"):
+            if not source.name.endswith(".test.js"):
+                name = "app.js" if source.name == "main.js" else source.name
+                self.assertEqual(self.files["javascript/" + name], source.read_bytes())
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to check the native button bar")
     def test_buttons_remain_visible_with_a_renderer(self):
@@ -161,13 +186,18 @@ class StorePackage(unittest.TestCase):
                        env=dict(os.environ, MGU_RENDERER="software"))
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to draw the first frame")
-    def test_offline_start(self):
+    def test_offline_start_and_language_switch(self):
         code = """
             const assert = require('assert');
+            const fs = require('fs');
             const path = require('path');
             const {headUnit} = require(process.argv[1]);
+            process.on('unhandledRejection', error => { throw error; });
+            const initial = process.argv[2], next = process.argv[3];
             const stage = path.resolve("dist/active_grille");
-            let rendered = false;
+            const labels = {};
+            let rendered = 0, clock = Date.now();
+            Date.now = () => clock;
             const hu = headUnit(stage, {
                 dataDir: stage,
                 image(name, cv) {
@@ -175,37 +205,61 @@ class StorePackage(unittest.TestCase):
                     assert.strictEqual(name, 'MAIN_GFX');
                     assert.strictEqual(png.readUInt32BE(16), 1600);
                     assert.strictEqual(png.readUInt32BE(20), 520);
-                    rendered = true;
+                    rendered++;
                 }
             });
+            hu.ui.text = async (id, value) => { labels[id] = value; };
+            const ids = ['BTN_TOP','BTN_BOTTOM','BTN_BOTH','BTN_PAGE'];
+            const bar = () => ids.map(id => labels[id]);
+            const home = hu.spec.screens[0].buttonTexts;
+            const press = async id => {
+                hu.handlers[id]();
+                clock += 250;
+                await hu.loopFn();
+            };
             hu.start();
             setImmediate(async () => {
                 await hu.loopFn();
-                assert(rendered);
-                for (const id of ['BTN_TOP','BTN_BOTTOM','BTN_BOTH','BTN_PAGE']) {
-                    assert.strictEqual(typeof hu.handlers[id], 'function');
-                }
+                assert.deepStrictEqual(bar(), home[initial]);
+                await press('BTN_PAGE');
+                await press('BTN_BOTH');
+                assert.deepStrictEqual(bar().slice(0, 3), ['Русский', 'Беларуская', 'English']);
+                await press(ids[['ru', 'be', 'en'].indexOf(next)]);
+                assert.deepStrictEqual(bar(), home[next]);
+                assert.strictEqual(fs.readFileSync(path.join(stage, 'language.txt'), 'utf8').trim(), next);
+                assert.strictEqual(rendered, 4);
             });
         """
-        subprocess.run(["node", "--unhandled-rejections=strict", "-e", code, str(ROOT / "kit/tools/hu-stub.js")],
-                       cwd=self.checkout, check=True, timeout=15, env=dict(os.environ, MGU_RENDERER="software"))
+        # Restart the staged app after each selection using the same private data directory.
+        for current, following in [("ru", "be"), ("be", "en"), ("en", "ru")]:
+            subprocess.run(["node", "-e", code,
+                            str(ROOT / "kit/tools/hu-stub.js"), current, following],
+                           cwd=self.checkout, check=True, timeout=15, env=dict(os.environ, MGU_RENDERER="software"))
 
-    def test_cyrillic(self):
-        self.assertEqual(json.loads(self.files["javascript/kit/locale.json"])["language"], "ru")
+    def test_packaged_alphabets(self):
         font = json.loads(self.files["javascript/kit/fonts/cyrillic.json"])
         self.assertTrue(font["sizes"])
-        # Upstream ships a subset. Verify all app text, not just the presence of the font file.
+        # Check both alphabets, punctuation and all non-ASCII characters in the packaged app.
         app_text = json.dumps(self.spec, ensure_ascii=False) + "".join(
             body.decode() for path, body in self.files.items()
             if re.fullmatch(r"javascript/[^/]+[.]js", path)
         )
-        letters = set(re.findall("[А-Яа-яЁё]", app_text))
-        self.assertTrue(set("ВерхниеНижниеОбе") <= letters)
+        letters = {ch for ch in app_text if ord(ch) > 127}
+        self.assertTrue(set("іўё") <= letters)
+        letters.update(chr(n) for n in range(ord("А"), ord("я") + 1))
+        letters.update(chr(n) for n in range(32, 127))
+        letters.update("ЁёІіЎў’ʼ")
         for size in font["sizes"]:
             pixels = zlib.decompress(base64.b64decode(size["alpha"]))
             self.assertEqual(len(pixels), size["atlasW"] * size["atlasH"])
             missing = {ch for ch in letters if str(ord(ch)) not in size["glyphs"]}
             self.assertFalse(missing, f"Missing glyphs in Cyrillic atlas: {missing}")
+        for family in ("label", "bold", "num", "light"):
+            latin = json.loads(self.files["javascript/kit/fonts/" + family + ".json"])
+            # Large number atlases are intentionally sparse. fonts.js selects
+            # a complete size in the same family for strings containing words.
+            self.assertTrue(any(all(str(n) in size["glyphs"] for n in range(32, 127))
+                                for size in latin["sizes"]), family)
 
 
 if __name__ == "__main__":

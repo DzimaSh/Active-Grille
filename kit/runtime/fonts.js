@@ -15,6 +15,17 @@ function family(name) {
     let fam = null;
     try {
         const j = JSON.parse(fs.readFileSync(path.join(DIR, name + '.json'), 'utf8'));
+        // The Latin atlases contain a straight quote. Reuse the comma at its
+        // height for typographic apostrophes, keeping each face's own weight.
+        for (const size of j.sizes) {
+            const glyphs = size.glyphs;
+            if (!glyphs[44] || !glyphs[39]) continue;
+            for (const cp of [0x2019, 0x02bc]) {
+                if (glyphs[cp]) continue;
+                glyphs[cp] = glyphs[44].slice();
+                glyphs[cp][5] = glyphs[39][5];
+            }
+        }
         fam = j.sizes.map((s) => ({
             size: s.size, ascent: s.ascent, descent: s.descent, atlasW: s.atlasW, atlasH: s.atlasH,
             glyphs: s.glyphs, _alpha: s.alpha, alpha: null, family: name, cacheKey: j.cacheKey || '',
@@ -29,12 +40,21 @@ function get(name, size, text) {
     // Shared supplemental atlases avoid duplicating glyphs in every numeric size.
     if (text && /[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff]/.test(text)) name = 'korean';
     else if (text && /[\u3000-\u9fff\uff00-\uffef]/.test(text)) name = 'cjk';
-    else if (text && /[\u0400-\u04ff]/.test(text)) name = 'cyrillic';
+    else if (text && /[\u0400-\u04ff«»\u00a0\u2212]/.test(text)) name = 'cyrillic';
     const fam = family(name) || family('label');
     if (!fam) return null;
     let best = null;
     for (const f of fam) if (f.size >= size && (!best || f.size < best.size)) best = f;
     if (!best) best = fam[fam.length - 1];
+    // The large num/light sizes omit most letters and even the '?' fallback.
+    // Keep digits sharp, but use the largest complete size for mixed labels.
+    if (text && !best.glyphs[63]) {
+        for (const ch of text) {
+            if (best.glyphs[ch.codePointAt(0)]) continue;
+            for (const f of fam) if (f.glyphs[63]) best = f;
+            break;
+        }
+    }
     if (!best.alpha) best.alpha = zlib.inflateSync(Buffer.from(best._alpha, 'base64'));
     return best;
 }

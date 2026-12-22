@@ -144,7 +144,7 @@ test('packaged app scans both rows on a parked stub and paginates without furthe
     await settle();
     assert.deepEqual(hu.spec.screens[0].buttons[2], ['BTN_BOTH', 'Обе секции']);
     await hu.loopFn();
-    assert.equal(frames.at(-1)[0], 'Обзор');
+    assert.equal(frames.at(-1)[0], 'Жалюзи радиатора');
     updateSpeed({ speedVehicleCentreOfGravity: 64 });
     hu.handlers.BTN_BOTH();
     await settle();
@@ -159,13 +159,23 @@ test('packaged app scans both rows on a parked stub and paginates without furthe
     }
     await hu.loopFn();
     assert.deepEqual(sent, [...FIELDS.map(field => request(0x22, field)), request(0x19, 0x02FF)]);
-    assert.deepEqual(labels, [['BTN_PAGE', 'Стоп'], ['BTN_PAGE', 'Далее']]);
-    assert.ok(frames.at(-1).includes('21 / 21'));
-    for (const [title, content] of [
-        ['Счётчики', 'AKKS 1'], ['Коды DME', '138206'], ['Ответы DME', '0F25A2'],
-        ['Журнал', 'Дата и время'], ['Обзор', '21 / 21'],
+    assert.deepEqual(labels.slice(-2), [['BTN_PAGE', 'Стоп'], ['BTN_PAGE', 'Ещё']]);
+    assert.ok(frames.at(-1).includes('80°'));
+    for (const [id, title, content] of [
+        ['BTN_PAGE','Ошибки жалюзи','138206'],
+        ['BTN_TOP','Счётчики','AKKS 1'],
+        ['BTN_TOP','Данные DME','DME8FF_R   /   0F25A2'],
+        ['BTN_BOTTOM','Журнал','Дата и время'],
+        ['BTN_BOTH','Язык','Беларуская'],
+        ['BTN_BOTTOM','Жалюзі радыятара','Бягучы вугал'],
+        ['BTN_PAGE','Памылкі жалюзі','138206'],
+        ['BTN_BOTH','Мова','English'],
+        ['BTN_BOTH','Radiator shutters','Current angle'],
+        ['BTN_PAGE','Shutter faults','138206'],
+        ['BTN_BOTTOM','History','Date and time'],
+        ['BTN_PAGE','Radiator shutters','Target angle'],
     ]) {
-        hu.handlers.BTN_PAGE();
+        hu.handlers[id]();
         t.mock.timers.tick(250);
         await hu.loopFn();
         const frame = frames.at(-1);

@@ -41,6 +41,18 @@ def read_spec(folder):
         raise ValueError("Only a manual-start app without downloads or extra tools is supported")
     if not spec["screens"] or any(len(screen.get("buttons", [])) > 4 for screen in spec["screens"]):
         raise ValueError("A screen is required, with at most four ID7 bar buttons")
+    for screen in spec["screens"]:
+        buttons = screen.get("buttons", [])
+        if not buttons:
+            continue
+        texts = screen.get("buttonTexts", {})
+        for language in ("ru", "be", "en"):
+            labels = texts.get(language)
+            if (not isinstance(labels, list) or len(labels) != len(buttons)
+                    or any(not isinstance(label, str) or not label.strip() for label in labels)):
+                raise ValueError(f"{screen['name']} needs one button label per action for {language}")
+        if texts["ru"] != [button[1] for button in buttons]:
+            raise ValueError("The default button labels must match buttonTexts.ru")
     return spec
 
 
@@ -63,9 +75,15 @@ def write_resources(base, spec, icon):
     common = base / "variantGroups" / "Common"
     (common / "images").mkdir(parents=True)
     (common / "images" / icon_name).write_bytes(icon)
-    # The app's language stays Russian even when the head unit is set to English.
+    # ID7 has no be_BY resource bundle. Keep all three sets of labels in
+    # app-spec.json so a manual language selection can override these defaults.
     for language in LANGS:
-        write_json(common / "texts" / (language + ".json"), strings)
+        bundle = strings.copy()
+        code = "ru" if language == "ru_RU" else "en"
+        for screen in spec["screens"]:
+            for index, button in enumerate(screen.get("buttons", [])):
+                bundle[sid(app, button[0])] = screen["buttonTexts"][code][index]
+        write_json(common / "texts" / (language + ".json"), bundle)
     write_json(base / "application.json", {
         "schemaVersion": "1.3.0",
         "application": {
@@ -173,6 +191,7 @@ def usb_catalog(folder, package, spec, icon):
         "components": [{
             "id": spec["id"], "version": spec["version"], "kind": "app",
             "title": spec["title"], "description": spec.get("description", spec["title"]),
+            "texts": spec.get("texts", {}),
             "mguHmi": HMI, "uninstallable": True,
             "icon": icon_name, "iconSha256": hashlib.sha256(icon).hexdigest(),
             "artifact": {

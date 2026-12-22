@@ -111,7 +111,7 @@ function controller(ctx, transport, changed) {
                 if (!saved) warnings.push('Не удалось записать историю на диск');
             }
             model.message = warnings.length ? warnings.join(' · ') :
-                'Показания DME на момент проверки. По ним нельзя подтвердить ход всех ламелей.';
+                'Данные DME не подтверждают полный ход жалюзи.';
         } catch (e) {
             if (!cancelled) fail(!stationary() ? 'Нет свежей скорости 0 км/ч. Чтение прервано.' :
                 'Не удалось прочитать DME. Закройте другие диагностические приложения.');

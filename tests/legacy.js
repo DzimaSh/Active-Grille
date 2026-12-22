@@ -70,10 +70,11 @@ async function exercise() {
     }
     assert.strictEqual(count,23);
     assert.strictEqual(JSON.parse(fs.readFileSync(saved,'utf8'))[0].angle,80);
-    for(let i=0;i<5;i++){
+    const controls = ['BTN_PAGE','BTN_TOP','BTN_TOP','BTN_BOTTOM','BTN_PAGE'];
+    for (const id of controls) {
         await sleep(150);
         await hu.loopFn();
-        hu.handlers.BTN_PAGE();
+        hu.handlers[id]();
     }
     assert.strictEqual(frames,6);
     assert.strictEqual(count,23);

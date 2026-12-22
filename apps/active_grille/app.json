@@ -1,8 +1,8 @@
 {
   "id": "active_grille",
   "title": "Active Grille",
-  "version": "0.1.0",
-  "description": "Проверка жалюзи радиатора BMW X3 G01 LCI. Статусы, ошибки и сравнение счётчиков DME8FF_R. Только чтение, без управления приводами.",
+  "version": "0.2.0",
+  "description": "Жалюзи радиатора BMW X3. Положение, показания DME, ошибки и журнал проверок. Только чтение.",
   "vendor": "DzimaSh",
   "loggingId": "AGX3",
   "mguHmi": [
@@ -48,11 +48,41 @@
         ],
         [
           "BTN_PAGE",
-          "Далее"
+          "Ещё"
         ]
-      ]
+      ],
+      "buttonTexts": {
+        "ru": [
+          "Верхние",
+          "Нижние",
+          "Обе секции",
+          "Ещё"
+        ],
+        "be": [
+          "Верхнія",
+          "Ніжнія",
+          "Абедзве секцыі",
+          "Яшчэ"
+        ],
+        "en": [
+          "Upper",
+          "Lower",
+          "Both",
+          "More"
+        ]
+      }
     }
   ],
   "settings": [],
-  "config": {}
+  "config": {},
+  "texts": {
+    "en": {
+      "title": "Active Grille",
+      "description": "BMW X3 radiator shutters. Read-only DME readings, fault codes and check history."
+    },
+    "be": {
+      "title": "Active Grille",
+      "description": "Жалюзі радыятара BMW X3. Паказанні DME, памылкі і гісторыя праверак. Толькі чытанне."
+    }
+  }
 }
