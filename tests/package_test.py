@@ -92,6 +92,18 @@ class StorePackage(unittest.TestCase):
         self.assertEqual(item["iconSha256"], hashlib.sha256(image).hexdigest())
         self.assertEqual(image, (ROOT / "apps" / APP / "icon.png").read_bytes())
 
+    def test_compatibility_is_visible_before_installation(self):
+        catalog = load(self.checkout / "dist/usb/catalog.json")["components"][0]
+        for language, path in (("ru", "README.md"), ("be", "docs/README.be.md"), ("en", "docs/README.en.md")):
+            with self.subTest(language=language):
+                entry = catalog if language == "ru" else catalog["texts"][language]
+                readme = (ROOT / path).read_text(encoding="utf-8")
+                for requirement in ("iDrive 7", "DME8FF_R", "0F 25 A2"):
+                    self.assertIn(requirement, entry["description"])
+                    self.assertIn(requirement, readme)
+                self.assertIn("SGBD Index", readme)
+                self.assertIn("Active-Grille-" + self.spec["version"] + "-USB.zip", readme)
+
     def test_runtime_and_licenses(self):
         package = json.loads(self.files["package.json"])
         self.assertEqual((package["name"], package["version"]), (APP, self.spec["version"]))

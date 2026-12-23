@@ -1,10 +1,10 @@
 {
   "id": "active_grille",
   "title": "Active Grille",
-  "version": "0.2.0",
-  "description": "Жалюзи радиатора BMW X3. Положение, показания DME, ошибки и журнал проверок. Только чтение.",
+  "version": "0.2.1",
+  "description": "Активные жалюзи радиатора BMW. Только чтение. Нужны iDrive 7 и профиль DME8FF_R с индексом 0F 25 A2.",
   "vendor": "DzimaSh",
-  "loggingId": "AGX3",
+  "loggingId": "AGRL",
   "mguHmi": [
     "ID7"
   ],
@@ -78,11 +78,11 @@
   "texts": {
     "en": {
       "title": "Active Grille",
-      "description": "BMW X3 radiator shutters. Read-only DME readings, fault codes and check history."
+      "description": "Read-only diagnostics for BMW active grille shutters. Requires iDrive 7 and the DME8FF_R profile with index 0F 25 A2."
     },
     "be": {
       "title": "Active Grille",
-      "description": "Жалюзі радыятара BMW X3. Паказанні DME, памылкі і гісторыя праверак. Толькі чытанне."
+      "description": "Актыўныя жалюзі радыятара BMW. Толькі чытанне. Патрэбны iDrive 7 і профіль DME8FF_R з індэксам 0F 25 A2."
     }
   }
 }

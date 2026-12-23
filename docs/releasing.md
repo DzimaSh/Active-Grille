@@ -9,8 +9,8 @@ The emulator uses simulated responses. It cannot confirm behavior on a car.
 ## Prepare a version
 
 1. Increase `version` in `apps/active_grille/app.json` and `package.json` together.
-   For example, use `0.2.0` for tag `v0.2.0`.
-2. Write `docs/releases/0.2.0.md` for that version. Run `npm test`,
+   For example, use `0.2.1` for tag `v0.2.1`.
+2. Write `docs/releases/0.2.1.md` for that version. Run `npm test`,
    `npm run usb` and `npm run preview`. Check the generated downloads and update
    the installation links for the new version.
 3. Merge into `master`. A push triggers **Release** only when the manifest version

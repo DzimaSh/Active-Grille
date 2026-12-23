@@ -1,29 +1,44 @@
-![Active Grille для BMW X3 с iDrive 7](docs/cover.png)
+![Active Grille для BMW с iDrive 7](docs/cover.png)
 
 <div align="center">
 
 **Русский**   ·   [Беларуская](docs/README.be.md)   ·   [English](docs/README.en.md)
 
 [![CI](https://github.com/DzimaSh/Active-Grille/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/DzimaSh/Active-Grille/actions/workflows/ci.yml)
-[![Версия](https://img.shields.io/badge/v0.2.0-USB-C32940?style=flat)](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.2.0-USB.zip)
+[![Версия](https://img.shields.io/badge/v0.2.1-USB-C32940?style=flat)](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.2.1-USB.zip)
 [![iDrive 7](https://img.shields.io/badge/iDrive-7-364251)](mgu-repo.json)
 
 </div>
 
-**Active Grille** показывает данные о жалюзи радиатора на экране BMW X3. Выберите верхние, нижние или обе секции. На одном экране видны положение, текущий и заданный угол DME и число ошибок.
+**Active Grille** показывает данные о жалюзи радиатора на экране iDrive 7. Выберите верхние, нижние или обе секции. На одном экране видны положение, текущий и заданный угол DME и число ошибок.
 
-[Установить через MGU Store](#install)   ·   [Скачать ZIP для USB](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.2.0-USB.zip)   ·   [Что нового](docs/releases/0.2.0.md)
+[Совместимость](#compatibility)   ·   [Установка](#install)   ·   [Скачать ZIP для USB](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.2.1-USB.zip)   ·   [Что нового](docs/releases/0.2.1.md)
 
 ![Пример экрана на вымышленных данных. Верхние жалюзи открыты, положение нижних неизвестно.](docs/summary.png)
 
 > [!IMPORTANT]
-> Приложение только читает данные. Оно не двигает жалюзи и не стирает ошибки. Полный ход ламелей по этим показаниям подтвердить нельзя. Версия проверена на эмуляторе, испытания в автомобиле ещё не проводились.
+> Приложение только читает данные. Оно не двигает жалюзи и не стирает ошибки. Полный ход ламелей по этим показаниям подтвердить нельзя. Версия проверена на эмуляторе.
+
+<a id="compatibility"></a>
+
+## Совместимость
+
+Приложение не проверяет модель, кузов или VIN. Для работы важны оборудование автомобиля и диагностический профиль блока управления двигателем (DME).
+
+| Что проверить | Требование |
+| --- | --- |
+| Установка | BMW с головным устройством MGU, **iDrive 7** и установленным [MGU Store](https://github.com/robertnisipeanu/mgu-store). Сборка предназначена для ID7. |
+| Оборудование | Активные жалюзи радиатора. Выбирайте секции, установленные на автомобиле. |
+| Блок двигателя | Профиль **`DME8FF_R`**, диагностический индекс **`0F 25 A2`**. |
+| Чтение | Доступ к DME через `InternalTasu` и свежий сигнал **0 км/ч** от `Vehicle2`. |
+
+**Как проверить перед установкой.** Если у вас есть Live Data, откройте **DME → Read all**. Сверьте название блока в заголовке и значение **SGBD Index (control unit type)** в списке. Active Grille работает и без Live Data.
+
+При каждом опросе Active Grille сначала читает индекс. Если индекс отличается или блок не отвечает, опрос прекращается. Даже при совпадении индекса часть параметров может быть недоступна на конкретной прошивке. На реальном автомобиле приложение пока не проверяли.
 
 <a id="install"></a>
 
 ## Установка
-
-Потребуются **BMW X3 G01 LCI**, iDrive 7 и уже установленный [MGU Store](https://github.com/robertnisipeanu/mgu-store). Поддерживается профиль DME8FF_R с индексом `0F 25 A2`. Приложение проверяет индекс перед каждым опросом.
 
 1. В **Store → Settings → Add source** выберите GitHub.
 2. Укажите **`DzimaSh/Active-Grille`**, канал **Branch** и ветку **`master`**.
@@ -32,7 +47,7 @@
 <details>
 <summary><strong>Установка с флешки</strong></summary>
 
-Скачайте [USB-архив 0.2.0](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.2.0-USB.zip) и при необходимости сверьте [SHA-256](downloads/Active-Grille-0.2.0-USB.zip.sha256). Распакуйте ZIP и скопируйте папку `mgu-repo` в корень флешки. Файл каталога должен находиться по пути `mgu-repo/Active-Grille/catalog.json`. Оставьте соседний архив `.tgz` как есть. В автомобиле выберите **Store → USB → Active Grille → Install**.
+Скачайте [USB-архив 0.2.1](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.2.1-USB.zip) и при необходимости сверьте [SHA-256](downloads/Active-Grille-0.2.1-USB.zip.sha256). Распакуйте ZIP и скопируйте папку `mgu-repo` в корень флешки. Файл каталога должен находиться по пути `mgu-repo/Active-Grille/catalog.json`. Оставьте соседний архив `.tgz` как есть. В автомобиле выберите **Store → USB → Active Grille → Install**.
 
 </details>
 
