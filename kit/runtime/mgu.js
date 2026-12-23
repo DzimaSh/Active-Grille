@@ -370,7 +370,11 @@ class Ui {
         return c ? this._try('selected ' + name, c.setValue('SelectedItem', row, 'UInt')) : Promise.resolve();
     }
     rows(name, n) { const c = this.comp(name); return c ? this._try('rows ' + name, c.setRowCount(n)) : Promise.resolve(); }
-    visible(name, on) { const c = this.comp(name); return c ? this._try('visible ' + name, c.setProperty('Visible', on ? 1 : 0, 'UInt')) : Promise.resolve(); }
+    visible(name, on) {
+        if (this.display) this.display.barVisible(name, on);
+        const c = this.comp(name);
+        return c ? this._try('visible ' + name, c.setProperty('Visible', on ? 1 : 0, 'UInt')) : Promise.resolve();
+    }
     enabled(name, on) { const c = this.comp(name); return c ? this._try('enabled ' + name, c.setProperty('Enabled', on ? 1 : 0, 'UInt')) : Promise.resolve(); }
     checked(name, on, row) {
         const c = this.comp(name);
@@ -730,11 +734,17 @@ async function runInner(impl) {
     app.on('appStatusProxyReady', active);
     // (a stop MainApp asked for is no failed start for safe boot: CONFIG_STATE starts and quick sleeps end this way)
     // (its reason, as MainApp gives it: STOP_REQUEST, MEMORY_LIMIT_REACHED, CPU_LIMIT_REACHED or UNKNOWN, #331)
+    let beforeShutdown;
     app.on('shutdown', (p) => {
         const r = p && p.reason, why = r && typeof r === 'object' ? (r.name || JSON.stringify(r)) : r;
         log.info('shutdown requested by MainApp' + (why ? ' (' + why + (p.gracePeriod !== undefined ? ', grace ' + p.gracePeriod : '') + ')' : '') + ', ' + memNow());
         if (safeBoot) safeBoot.stopped();
-        setTimeout(() => process.exit(0), 200);
+        // Let an active app release its diagnostic routine. Always bound shutdown.
+        const cleanup = beforeShutdown && beforeShutdown();
+        if (cleanup) {
+            setTimeout(() => process.exit(0), 3000);
+            Promise.resolve(cleanup).then(() => process.exit(0), () => process.exit(0));
+        } else setTimeout(() => process.exit(0), 200);
     });
     // home-screen widget: MainApp hands it over (now or whenever one is placed)
     const widget = new Widget(SPEC.startWidget);
@@ -815,6 +825,7 @@ async function runInner(impl) {
          * and sends nothing more until fn(false).
          */
         onPanic,
+        onShutdown(fn) { beforeShutdown = fn; },
         theme: () => themes.theme(settings.get('theme')),
         /**
          * controller.grab(true): the iDrive controller's knob, press and tilt go to this app only

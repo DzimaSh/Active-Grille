@@ -2,12 +2,12 @@
 
 // Keep the controller's original strings as keys. Each pair is [Belarusian, English].
 const messages = {
+    'Блок двигателя занят. Повторяем подключение.': [
+        'Блок рухавіка заняты. Паўтараем падключэнне.',
+        'Engine control unit busy. Retrying.',
+    ],
     'Не удалось прочитать индекс DME.': ['Не ўдалося прачытаць індэкс DME.', 'Could not read the DME index.'],
     'DME занят. Повторите проверку позже.': ['DME заняты. Паўтарыце праверку пазней.', 'DME busy. Try again later.'],
-    'Выберите секцию на стоянке. Приложение не двигает жалюзи.': [
-        'Прыпаркуйцеся і выберыце секцыю. Праграма не рухае жалюзі.',
-        'Park and select a section. The app does not move the shutters.',
-    ],
     'Чтение остановлено. Требуется стоянка и достоверная скорость.': [
         'Чытанне спынена. Прыпаркуйцеся і дачакайцеся сігналу 0 км/г.',
         'Reading stopped. Park and wait for a valid zero speed reading.',
@@ -64,7 +64,7 @@ const messages = {
     ],
 
     // Live readings and fault descriptions.
-    'Питание привода вне нормы': ['Сілкаванне прывада па-за нормай', 'Actuator voltage out of range'],
+    'Питание привода вне нормы': ['Сілкаванне па-за нормай', 'Abnormal voltage'],
     'Ошибка системы жалюзи': ['Памылка сістэмы жалюзі', 'Shutter system fault'],
     'Электрическая ошибка PKKS': ['Электрычная няспраўнасць PKKS', 'PKKS electrical fault'],
     'Блокировка PKKS': ['Блакаванне PKKS', 'PKKS blocked'],

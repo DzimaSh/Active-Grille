@@ -163,10 +163,19 @@ def build_ui(spec):
             items = []
             gid, gx, gc = comp('graphic', scr.get('graphic', scr['name'] + '_GFX'), rows=[{'Graphic': {'value': '', 'type': 'Text'}}])
             items.append((gid, gx, gc))
+            # Content actions are native list rows, separate from the Bar.
+            for kindi, name, fallback in scr.get('contentRows', []):
+                if kindi == 'twocol':
+                    row = text_row(name, fallback, 'Text2ndCol')
+                    row.update(text_row(name + '_CONTEXT', '', 'Text1stCol'))
+                else:
+                    row = text_row(name, fallback)
+                items.append(comp(kindi, name, rows=[row], extra_props={2: 0}))
             groups.append(('List', items))
             bar = []
             for b in scr.get('buttons', []):
-                bid, bx, bc = comp('barbutton', b[0], rows=[text_row(b[0], b[1])])
+                visible = b[0] not in scr.get('hiddenButtons', [])
+                bid, bx, bc = comp('barbutton', b[0], rows=[text_row(b[0], b[1])], extra_props={2: int(visible)})
                 bar.append((bid, bx, bc))
             if bar:
                 groups.append(('Bar', bar))

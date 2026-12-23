@@ -121,6 +121,7 @@ class Display {
         const canvasScreens = (spec.screens || []).filter((s) => s.kind === 'canvas');
         this.screen = canvasScreens[0] || null;
         if (!this.screen) return;
+        this.barHidden = new Set(this.screen.hiddenButtons || []);
         this.ui.onVisible((name, v) => {
             if (name === 'SETTINGS') { this._syncVisible(); if (!v) this._lost(); return; }
             if (name !== this.screen.name) return;
@@ -487,6 +488,18 @@ class Display {
      */
     _touch(phase, x, y) {
         const inside = (r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+        if (this.panelActive) {
+            // Only a down/up on the same action can activate it. A selection
+            // change, drag away or loss of the renderer cancels the gesture.
+            const hit = this.active() && (this.pageTargets || []).find(inside);
+            if (phase === 1) this.panelDown = hit && hit.key;
+            else if (!hit || hit.key !== this.panelDown) this.panelDown = null;
+            else if (phase === 3) {
+                this.panelDown = null;
+                hit.run();
+            }
+            return;
+        }
         // the app takes a whole gesture (ctx.onTouch: a dial or a slider under the finger): every move goes to it, and no
         // tap, scroll or target follows from it
         if (this.own() && this.onTouch && !this.sheet && (phase === 1 || this.touchTaken)) {
@@ -576,6 +589,7 @@ class Display {
 
     /** GPU path gone (or off): the HMI's own image shows again - push a frame now. */
     _lost() {
+        this.panelDown = null;
         this.lastWords = null; this.bgShown = null;
         this.ui._invalidate && this.ui._invalidate();
         // the HMI's image still shows the plain background: draw the last frame there at once
@@ -583,7 +597,7 @@ class Display {
         // Where the kit runs the screen and only an HMI popup (Option, a call) covers it, the HMI's image
         // stays plain: the renderer's picture comes back when the popup goes.
         const L = this.last;
-        if (L && !this.active() && this.ui.isVisible(this.screen.name)) {
+        if (L && !this.panelActive && !this.active() && this.ui.isVisible(this.screen.name)) {
             const plain = this.ownable() && !this.blocked;
             const cv = new Canvas(L.w, L.h);
             if (plain) cv.clear(this.theme().bg); else play(L.frame.words(), cv);
@@ -598,6 +612,8 @@ class Display {
     /** The HMI's own bar buttons: hidden where the kit runs the screen (its bar, tabs and page buttons
      *  take their place), so none shows around an HMI popup; shown for every other path. */
     _hmiBar() {
+        // In the native layout the app controls which components are visible.
+        if (this.layout() === 'standard') return;
         const hide = this.ownable() && !this.blocked;
         if (this.hmiBarHidden === hide) return;
         this.hmiBarHidden = hide;
@@ -605,7 +621,7 @@ class Display {
     }
 
     layout() {
-        // Keep all four native ID7 bar buttons (including Next / Stop), even with a GPU renderer.
+        // The native ID7 bar handles scrolling, focus, presses and touch.
         return 'standard';
     }
 
@@ -681,9 +697,22 @@ class Display {
         this.lastWords = null;              // the renderer draws the page at the new oy with the next frame
     }
 
+    // Keep focusable RHMI rows underneath the touch surface. Without
+    // touch routing, let the HMI display these rows directly.
+    setPanel(on) {
+        if (!!this.panelActive === on) return;
+        this.panelActive = on;
+        this.panelDown = this.claims = this.lastWords = this.last = null;
+        this.pageTargets = [];
+        this.bgShown = null;
+        if (this.gpu && this.gpu.ready && this.gpu.touch) this.gpu.claim([]);
+        this._syncVisible();
+    }
+
     /** the screen is up and not covered by an HMI popup */
     _shown() {
         // the HMI's settings screen over ours (no drawn settings: another renderer, software): it shows, not our picture
+        if (this.panelActive ? !(this.gpu && this.gpu.native && this.gpu.touch) : this.graphicHidden) return false;
         return this.ui.isVisible(this.screen.name) && !this.ui.isVisible('SETTINGS') && (!this.ui.hasFocus || this.ui.hasFocus(this.screen.name));
     }
 
@@ -743,6 +772,25 @@ class Display {
      */
     present(name, r, softImage) {
         if (!(r instanceof Recorder)) return softImage(name, r);
+        if (this.panelActive) {
+            if (r.h < HMI7.img.h) {
+                // Compact image above the native List actions. Keep this
+                // fallback current even with a full-size overlay on screen.
+                const cv = new Canvas(r.w,r.h);
+                play(r.words(),cv);
+                return softImage(name,cv);
+            }
+            if (this.active()) {
+                this.pageTargets = r.targets;
+                // Claim only the work area, so taps outside a drawn button
+                // cannot click through to a differently sized RHMI row.
+                const area = [{x:0,y:0,w:r.w,h:r.h}];
+                this.claims = () => this.gpu.claim(area);
+                this.claims();
+                this._send(name,r,softImage,false);
+            }
+            return Promise.resolve();
+        }
         if (r.chrome && r.chrome.tabs) this.tabInfo = r.chrome.tabs;
         else if (r.tabInfo) this.tabInfo = r.tabInfo;
         if (!this.sheet) { this.pageTargets = r.targets || []; this.pageScroll = r.scroll && typeof r.scroll === 'object' ? r.scroll : !!r.scroll; }
@@ -873,7 +921,7 @@ class Display {
      */
     _softIfNoTick() {
         const L = this.last;
-        if (!L || this.softDone || !this.active() || !this.shownT || Date.now() - this.shownT < 2000 || (this.tickT || 0) > this.shownT) return;
+        if (!L || this.panelActive || this.softDone || !this.active() || !this.shownT || Date.now() - this.shownT < 2000 || (this.tickT || 0) > this.shownT) return;
         this.softDone = true;
         this.log.info('display: no frame taken by the renderer 2 s after showing - the last frame drawn in the HMI too');
         const cv = new Canvas(L.w, L.h);
@@ -965,6 +1013,22 @@ class Display {
         }
     }
 
+    /** Keep the GPU surface off native content, including after a reconnect. */
+    barVisible(id, on) {
+        if (this.screen && id === (this.screen.graphic || this.screen.name + '_GFX')) {
+            if (!!this.graphicHidden === !on) return;
+            this.graphicHidden = !on;
+            this._syncVisible();
+            return;
+        }
+        if (!this.screen || !this.screen.buttons || !this.screen.buttons.some(b => b[0] === id)) return;
+        if (this.barHidden.has(id) === !on) return;
+        if (on) this.barHidden.delete(id);
+        else this.barHidden.add(id);
+        this._btns = null;
+        this._scroll();
+    }
+
     /** A bar button's text changed (ui.text): its width, and so the bar's layout, follow. */
     label(id, text) {
         if (!(this.screen && (this.screen.buttons || []).some((b) => b[0] === id))) return;
@@ -1018,7 +1082,8 @@ class Display {
         this._btnsOwn = own;
         const m = new Recorder(1, 1);
         let x = HMI.btn.x;
-        this._btns = (this.screen.buttons || []).filter((b) => !own || (PAGER.indexOf(b[0]) < 0 && b[0] !== 'BTN_SETTINGS' && !this.ownHidden.has(b[0]))).map((b) => {
+        this._btns = (this.screen.buttons || []).filter((b) => !this.barHidden.has(b[0]) &&
+            (!own || (PAGER.indexOf(b[0]) < 0 && b[0] !== 'BTN_SETTINGS' && !this.ownHidden.has(b[0])))).map((b) => {
             const label = this.labels[b[0]] != null ? this.labels[b[0]] : String(b[1] || b[0]);
             const w = Math.round(m.textWidth(label, HMI.btn.size, { font: 'label' }) * HMI.btn.k) + HMI.btn.pad;
             const r = { id: b[0], label, x, w };

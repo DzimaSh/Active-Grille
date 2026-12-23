@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { controller, pages, BUTTONS, SCOPES } = require('../apps/active_grille/controller');
+const { setImmediate: settle } = require('node:timers/promises');
+const { controller, pages } = require('../apps/active_grille/controller');
+const { navigate } = require('../apps/active_grille/navigation');
 const { demoRead } = require('../apps/active_grille/diagnostics');
 const { history, compare, delta, openShare } = require('../apps/active_grille/history');
 
@@ -21,7 +23,7 @@ function directory(t) {
 }
 
 // Only the transport is synthetic. Exercise the actual decoder and disk history.
-function fixture(t, { dir = directory(t), parked = true, read = demoRead, readFaults = () => empty } = {}) {
+function fixture(t, { dir = directory(t), parked = true, read = demoRead, readFaults = () => empty, changed = () => {} } = {}) {
     const calls = [];
     let permit;
     const ctl = controller({ dataDir: dir }, allowed => {
@@ -30,7 +32,7 @@ function fixture(t, { dir = directory(t), parked = true, read = demoRead, readFa
             read(did) { calls.push(did); return read(did); },
             readFaults() { calls.push('faults'); return readFaults(); },
         };
-    }, () => {});
+    }, changed);
     ctl.visibility(true);
     if (parked) ctl.onSpeed(speed(0));
     return { ctl, model: ctl.model, dir, calls, permit };
@@ -48,11 +50,11 @@ test('hidden screen, unrecognised scope and panic prevent all requests', async t
     assert.equal(model.state, 'error');
     assert.deepEqual(calls, []);
     ctl.panic(false);
-    await ctl.run('upper');
+    await ctl.run('both');
     assert.equal(model.state, 'done');
 });
 
-test('only an explicit numeric zero in a fresh speed signal permits a scan', async t => {
+test('only an explicit numeric zero in a fresh speed signal permits the legacy manual scan', async t => {
     let now = 10000;
     t.mock.method(Date, 'now', () => now);
     const { ctl, calls, model } = fixture(t, { parked: false });
@@ -192,48 +194,31 @@ test('concurrent presses cannot change scope or start a second scan', async t =>
     assert.equal(model.rows.length, 1);
 });
 
-test('single-section shortcuts limit reads and preserve shared faults without saving', async t => {
-    assert.deepEqual(BUTTONS, ['BTN_TOP', 'BTN_BOTTOM', 'BTN_BOTH']);
-    assert.deepEqual(SCOPES, ['upper', 'lower', 'both']);
-    for (const [scope, other, fields] of [
-        ['upper', 'lower', [0x4AD2, 0x4AD0, 0x4AD1, 0x4ACD, 0x4ACC, 0x4AD4, 0x6413]],
-        ['lower', 'upper', [0x4AD3, 0x4AD0, 0x6414]],
-    ]) {
-        const { ctl, calls, model } = fixture(t, { readFaults: () => faults });
-        await ctl.run(scope);
-        assert.deepEqual(calls, [0xF150, ...fields, 'faults']);
-        assert.equal(model.total, fields.length + 2);
-        assert.equal(model.progress, model.total);
-        assert.equal(model.result.count, fields.length);
-        assert.equal(model.result.max, fields.length);
-        assert.deepEqual(model.result.missing, {});
-        assert.equal(model.result.outputs[scope === 'upper' ? 1 : 0], null);
-        assert.deepEqual(model.result[other], { state: 'unknown', issues: [] });
-        assert.deepEqual(model.result.faults.map(f => f.section), [scope, 'system']);
-        assert.deepEqual(model.rows, []);
-        assert.deepEqual(pages(model), ['summary', 'drives', 'errors0', 'raw', 'log']);
-    }
+test('a section alone is never permission to start a test or a partial scan', async t => {
+    const { ctl, model, calls } = fixture(t);
+    await ctl.run('upper');
+    await ctl.run('lower');
+    assert.equal(model.state, 'idle');
+    assert.deepEqual(calls, []);
+    assert.deepEqual(model.rows, []);
 });
 
-test('a rejected lower status leaves its SP18 output available and no stale upper data', async t => {
+test('one refresh retains both sections, shared faults and lower output after a PKKS rejection', async t => {
     const { ctl, model } = fixture(t, {
         read: did => did === 0x4AD3 ? [0x7F, 0x22, 0x31] : demoRead(did),
+        readFaults: () => faults,
     });
-    await ctl.run('upper');
-    assert.deepEqual(model.result.missing, {});
-    assert.equal(model.result.upper.state, 'open');
-    await ctl.run('lower');
+    await ctl.run('both');
     assert.equal(model.state, 'done');
-    assert.equal(model.result.max, 3);
-    assert.equal(model.result.count, 2);
+    assert.equal(model.result.max, 24);
+    assert.equal(model.result.count, 23);
     assert.deepEqual(model.result.missing, { '4AD3': { reason: 'negative', code: '31' } });
-    assert.deepEqual(model.result.outputs, [null, 160]);
+    assert.deepEqual(model.result.outputs, [320, 160]);
+    assert.deepEqual(model.result.faults.map(f => f.section), ['upper','lower','system']);
     assert.equal(model.result.command, null);
-    assert.equal(model.result.steps, null);
-    assert.equal(model.result.version, null);
-    assert.equal(model.result.upper.state, 'unknown');
+    assert.equal(model.result.steps, 320);
+    assert.equal(model.result.upper.state, 'open');
     assert.equal(model.result.lower.state, 'unknown');
-    assert.deepEqual(model.rows, []);
 });
 
 test('faults only, clean memory, unreadable memory and no data remain distinct', async t => {
@@ -263,6 +248,9 @@ test('partial samples preserve unknown fields and cannot create false counter de
     });
     await ctl.run('both');
     assert.equal(model.result.count, 1);
+    assert.equal(model.progress, 26);
+    assert.equal(model.total, 26);
+    assert.deepEqual(model.result.observed, [null, null]);
     assert.equal(model.result.max, 24);
     assert.equal(model.result.faults, null);
     const [saved] = history(dir).list();
@@ -270,6 +258,203 @@ test('partial samples preserve unknown fields and cannot create false counter de
     assert.equal(saved.faults, null);
     assert.deepEqual(saved.counters[0].closed, [null, null, null]);
     assert.deepEqual(compare(saved, saved), [{ open: null, closed: null }, { open: null, closed: null }]);
+});
+
+test('automatic polling compares adjacent readings without writing over history', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
+    let cycle = 0;
+    const { ctl, model, dir, calls } = fixture(t, {
+        async read(did) {
+            if (did === 0xF150) cycle++;
+            if (cycle === 4 && did === 0x5427) return null;
+            const reply = await demoRead(did);
+            if (did === 0x5427 || did === 0x542E) reply[6] += cycle;
+            return reply;
+        },
+    });
+    ctl.start();
+    await settle();
+    const saved = history(dir).list();
+    assert.equal(saved.length, 1);
+    assert(!Object.hasOwn(saved[0], 'observed'));
+    assert.equal(calls.length, 26);
+    assert.deepEqual(model.sample.observed,[null,null]);
+    for (const expected of [['closed','open'],['closed','open'],[null,'open'],[null,'open'],['closed','open']]) {
+        t.mock.timers.tick(250);
+        await settle();
+        assert.deepEqual(model.sample.observed,expected);
+    }
+    assert.equal(calls.length,26+5*22);
+    ctl.onSpeed(speed(1));
+    assert.deepEqual(model.sample.observed,['closed','open']);
+    t.mock.timers.tick(250);
+    await settle();
+    assert.deepEqual(model.sample.observed,['closed','open']);
+    ctl.visibility(false,true);
+    assert.equal(model.sample,null);
+    ctl.visibility(true);
+    await settle();
+    assert.deepEqual(model.sample.observed,[null,null]);
+    assert.deepEqual(history(dir).list(),saved);
+    assert.deepEqual(model.rows,saved);
+    ctl.shutdown();
+});
+
+test('polling continues across movement and stale speed, including the next full scan', async t => {
+    t.mock.timers.enable({ apis:['Date','setTimeout'], now:10000 });
+    let cycle = 0, renders = 0;
+    const { ctl, model, calls } = fixture(t, {
+        parked:false,
+        changed() { renders++; },
+        async read(did) {
+            if (did === 0xF150) cycle++;
+            const reply = await demoRead(did);
+            if (did === 0x542B || did === 0x5432) reply[6] += cycle;
+            return reply;
+        },
+    });
+    ctl.start();
+    await settle();
+    assert.equal(model.auto, 'online');
+    assert.deepEqual([model.parked,model.moving],[false,false]);
+    const before = renders;
+    ctl.onSpeed(speed(35));
+    assert.equal(renders,before+1);
+    for (let second=1; second<=30; second++) {
+        t.mock.timers.tick(1000);
+        await settle();
+        assert.deepEqual([model.parked,model.moving],[false,second < 6]);
+        assert.equal(model.auto,'online');
+        assert.deepEqual(model.sample.observed,['open','closed']);
+    }
+    assert.equal(model.sample,model.result);
+    assert.equal(calls.length,2*26+29*22);
+    assert.equal(model.rows.length,1);
+    assert(!calls.includes(0x4807));
+    ctl.shutdown();
+});
+
+test('a change in speed cannot interrupt or duplicate an in-flight automatic read', async t => {
+    t.mock.timers.enable({ apis:['Date','setTimeout'], now:10000 });
+    let release;
+    const { ctl, model, permit, calls } = fixture(t, {
+        read: did => did === 0xF150 ? new Promise(resolve => { release = resolve; }) : demoRead(did),
+    });
+    ctl.start();
+    for (const packet of [speed(1),speed(0),null,speed('0'),speed(65535)]) {
+        ctl.onSpeed(packet);
+        assert.equal(permit(),true);
+        for (const op of [1,2,3]) assert.equal(permit('lower',op),false);
+        assert.deepEqual(calls,[0xF150]);
+    }
+    release(await demoRead(0xF150));
+    await settle();
+    assert.equal(model.auto,'online');
+    assert.equal(calls.length,26);
+    ctl.shutdown();
+});
+
+test('movement or loss of fresh zero disarms both test screens and restores passive reads', async t => {
+    t.mock.timers.enable({ apis:['Date','setTimeout'], now:10000 });
+    const { ctl, model, calls } = fixture(t);
+    const go = action => navigate(ctl,action,()=>{});
+    ctl.start();
+    await settle();
+    for (const action of ['test','confirm']) {
+        for (const event of [()=>ctl.onSpeed(speed(1)), ()=>ctl.onSpeed(null), ()=>t.mock.timers.tick(6000)]) {
+            ctl.onSpeed(speed(0));
+            assert.equal(model.parked,true);
+            go('test');
+            if (action === 'confirm') go('lower');
+            assert.equal(model.overlay,action);
+            const before = calls.length;
+            event();
+            await settle();
+            assert.equal(model.parked,false);
+            assert.equal(model.overlay,null);
+            assert.equal(model.selection,null);
+            assert.equal(model.auto,'online');
+            assert.equal(calls.length,before+26);
+            assert.deepEqual(model.sample.observed,[null,null]);
+            go('test');
+            go('lower');
+            go('start');
+            assert.equal(model.overlay,null);
+            assert.equal(model.live,null);
+        }
+    }
+    assert(!calls.includes(0x4807));
+    assert.equal(model.rows.length,1);
+    ctl.shutdown();
+});
+
+test('a lost connection hides both positions and retries once after the backoff', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
+    let offline = false;
+    const { ctl, model, calls } = fixture(t, { read: did => offline ? null : demoRead(did) });
+    ctl.start();
+    await settle();
+    assert.equal(model.auto, 'online');
+    offline = true;
+    t.mock.timers.tick(250);
+    await settle();
+    assert.equal(model.auto, 'offline');
+    assert.equal(model.sample, null);
+    assert.equal(model.result, null);
+    offline = false;
+    t.mock.timers.tick(4999);
+    ctl.onSpeed(speed(0));
+    await settle();
+    assert.equal(calls.length, 27);
+    t.mock.timers.tick(1);
+    await settle();
+    assert.equal(calls.length, 53);
+    assert.equal(model.auto, 'online');
+    assert.equal(model.rows.length, 1);
+    ctl.shutdown();
+});
+
+test('an unsupported index stops automatic reads until the app is reopened', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
+    let foreign = true;
+    const { ctl, model, calls } = fixture(t, {
+        read: did => foreign ? [0x62, 0xF1, 0x50, 0, 0, 1] : demoRead(did),
+    });
+    ctl.start();
+    await settle();
+    foreign = false;
+    for (let i = 0; i < 3; i++) {
+        t.mock.timers.tick(5000);
+        ctl.onSpeed(speed(0));
+        await settle();
+    }
+    assert.equal(model.auto, 'profileError');
+    assert.deepEqual(calls, [0xF150]);
+    ctl.visibility(false);
+    ctl.visibility(true);
+    await settle();
+    assert.equal(model.auto, 'online');
+    ctl.shutdown();
+});
+
+test('a shorter refreshed fault list brings a removed page back to the first fault', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
+    let codes = [...faults, 0x13, 0x82, 1, 1, 0x13, 0x82, 2, 1, 0x13, 0x82, 3, 1];
+    const { ctl, model } = fixture(t, { readFaults: () => codes });
+    ctl.start();
+    await settle();
+    model.page = pages(model).indexOf('errors5');
+    codes = faults;
+    for (let i = 0; i < 30; i++) {
+        assert.equal(pages(model)[model.page], 'errors5');
+        ctl.onSpeed(speed(0));
+        t.mock.timers.tick(1000);
+        await settle();
+    }
+    assert.equal(pages(model)[model.page], 'errors0');
+    assert.equal(model.result.faults.length, 3);
+    assert.equal(model.rows[0].faults, 6);
+    ctl.shutdown();
 });
 
 test('history survives restarts, keeps only eight summaries and compares with the preceding scan', async t => {
@@ -392,7 +577,7 @@ test('navigation wraps, paginates faults in fives, and returns to summary on a n
     }
     assert.equal(model.page, 0);
     ctl.next();
-    await ctl.run('lower');
+    await ctl.run('both');
     assert.equal(model.page, 0);
-    assert.deepEqual(pages(model), ['summary', 'drives', 'errors0', 'raw', 'log', 'older']);
+    assert.deepEqual(pages(model), sequence);
 });

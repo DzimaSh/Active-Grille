@@ -83,26 +83,46 @@ async function watch(iface, instance, handlers, log, opts) {
         const cfg = loadConfig(iface);
         const p = await nativeTick(() => someip.buildProxy(cfg, String(instance)).then((px) => px.init().then(() => px)));
         res.proxy = p;
-        let poll = null, down = false;
+        let poll = null, down = false, disconnected = false;
         // (the poll stopped too: it went on asking a proxy that was shut down)
         res.shutdown = () => { down = true; uncount(); if (poll) { clearInterval(poll); poll = null; } return Promise.resolve().then(() => p.shutdown && p.shutdown()).catch(() => {}); };
         const fields = Object.keys(handlers || {});
+        const revisions = new Map();
+        const invalidate = f => revisions.set(f,(revisions.get(f) || 0) + 1);
         const fetchAll = () => fields.forEach((f) => {
-            if (cfg.fields && cfg.fields[f] && cfg.fields[f].getter) {
-                p.getValue(f, 3000).then((v) => handlers[f](v)).catch(() => {});
+            if (!down && res.available && cfg.fields && cfg.fields[f] && cfg.fields[f].getter) {
+                // A slow getter must not supersede a newer broadcast or a disconnect.
+                invalidate(f);
+                const revision = revisions.get(f);
+                p.getValue(f, 3000).then((v) => {
+                    if (!down && revision === revisions.get(f)) handlers[f](v);
+                }).catch(() => {});
             }
         });
         await nativeTick(() => {
-            try { return p.subscribeToAvailability((a) => { res.available = !!a; if (a) setImmediate(fetchAll); }); } catch (e) { return null; /* older binding */ }
+            try { return p.subscribeToAvailability((a) => {
+                if (down) return;
+                res.available = !!a;
+                disconnected = !res.available;
+                if (a) setImmediate(fetchAll);
+                else {
+                    fields.forEach(invalidate);
+                    if (opts && opts.onUnavailable) opts.onUnavailable();
+                }
+            }); } catch (e) { return null; /* older binding */ }
         });
         for (const f of fields) {
             try {
-                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
+                await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => {
+                    if (down || disconnected) return;
+                    invalidate(f);
+                    try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); }
+                } }));
             } catch (e) {
                 if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
             }
         }
-        if (p.isAvailable && p.isAvailable()) { res.available = true; fetchAll(); }
+        if (p.isAvailable && p.isAvailable()) { disconnected = false; res.available = true; fetchAll(); }
         if (opts && opts.pollMs && !down) poll = setInterval(() => { if (res.available) setImmediate(fetchAll); }, opts.pollMs);
     } catch (e) {
         uncount();
@@ -120,8 +140,11 @@ async function proxy(iface, instance) {
 }
 
 /** Call a method on a proxy from proxy(); params = the method's argument struct. */
-function call(p, method, params, timeoutMs) {
-    return nativeTick(() => p.callMethod(method, params || {}, timeoutMs || 5000), true);
+function call(p, method, params, timeoutMs, beforeSend) {
+    return nativeTick(() => {
+        if (beforeSend) beforeSend();
+        return p.callMethod(method, params || {}, timeoutMs || 5000);
+    }, true);
 }
 
 /**

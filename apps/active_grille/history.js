@@ -24,9 +24,19 @@ function compare(now, prev) {
     });
 }
 function openShare(change) {
-    if (change.open === null || change.closed === null) return null;
+    if (!change || !Number.isSafeInteger(change.open) || !Number.isSafeInteger(change.closed) ||
+        change.open < 0 || change.closed < 0) return null;
     const total = change.open + change.closed;
     return total ? Math.round(1000 * change.open / total) / 10 : null;
+}
+function openShareText(change, lang) {
+    const share = openShare(change);
+    if (share === null) return '—';
+    // Keep 0% and 100% exclusive to intervals with samples in only one state.
+    let text = String(share);
+    if (share === 0 && change.open > 0) text = '<0.1';
+    if (share === 100 && change.closed > 0) text = '>99.9';
+    return (lang === 'en' ? text : text.replace('.', ',')) + '%';
 }
 function good(entry) {
     return entry && typeof indexOf(entry) === 'string' && /^[A-F0-9]{6}$/.test(indexOf(entry)) &&
@@ -64,4 +74,4 @@ function history(dir) {
     }
     return { save, previous, list: () => rows.slice() };
 }
-module.exports = { history, compare, delta, openShare };
+module.exports = { history, compare, delta, openShare, openShareText };

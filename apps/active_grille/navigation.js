@@ -1,9 +1,10 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { names, languages, label } = require('./labels');
-const { pages, SCOPES } = require('./controller');
+const { languages, label } = require('./labels');
+const { pages } = require('./controller');
 
+// Honour a language selected in a previous version.
 function readLanguage(dir) {
     try {
         const lang = fs.readFileSync(path.join(dir, 'language.txt'), 'utf8').trim();
@@ -11,79 +12,111 @@ function readLanguage(dir) {
     } catch (_) { /* First start. */ }
     return 'ru';
 }
-function saveLanguage(dir, lang) {
-    if (languages.indexOf(lang) === -1) return false;
-    const dest = path.join(dir,'language.txt');
-    try {
-        fs.writeFileSync(dest + '.tmp', lang, {mode:0o600});
-        fs.renameSync(dest + '.tmp', dest);
-        return true;
-    } catch (_) { return false; }
-}
 
 const section = key => key.slice(0,6) === 'errors' ? 'errors' : key;
 function current(m) {
     return m.overlay || pages(m)[m.page] || 'summary';
 }
-function details(m) {
-    if (!m.result) return ['help'];
-    const list = pages(m).filter(p => ['drives','counts','raw','errors'].indexOf(section(p)) >= 0);
-    // Bring a stored fault or a missing fault response to the front.
-    if (!m.result.faults || m.result.faults.length) {
-        const first = list.indexOf('errors0');
-        const readings = list.splice(0, first);
-        list.splice(list.length-1, 0, ...readings);
-    }
-    return list;
-}
+
+// RHMI keeps focus by component ID. Every action has its own component and
+// permanent caption. Only entering the test changes the set of tabs.
+const ids = ['STATUS','FAULTS','TEST','DRIVES','COUNTS','LOG','RAW',
+    'BACK','UPPER','LOWER'].map(name=>'BTN_'+name);
 function bar(m, home) {
-    const lang = m.lang || 'ru';
-    const l = key => label(lang, key);
-    const active = current(m);
-    function button(action, text) { return { action, text }; }
-    if (active === 'language') {
-        return names.map((name,i) => button(languages[i],name)).concat(button('close',l('back')));
+    const labels = home[m.lang || 'ru'];
+    const page = current(m);
+    const busy = m.state === 'busy';
+    const testing = page === 'test' || page === 'confirm' || !!m.live || busy;
+    const canTest = m.parked === true && !m.stopUnknown && !busy;
+    const items = [];
+    function add(i, action, selected) {
+        items.push({id:ids[i], text:labels[i], action:action || 'none', selected:!!selected});
     }
-    if (active === 'summary') {
-        const busy = m.state === 'busy';
-        const actions = SCOPES.map((scope,i) => button(busy ? 'none' : scope,home[lang][i]));
-        return actions.concat(busy ? button('stop',l('stop')) : button(details(m)[0],home[lang][3]));
+    if (testing) {
+        const chosen = m.live ? m.live.kind : m.selection;
+        add(7, busy ? 'stopAndBack' : 'summary');
+        add(8, canTest && 'upper', chosen === 'upper');
+        add(9, canTest && 'lower', chosen === 'lower');
+        return items;
     }
-    const list = details(m);
-    const next = list[(list.indexOf(active)+1) % list.length];
-    const name = l(next === 'help' ? 'help' : 'next');
-    let history = button('log',l('log'));
-    if (active === 'log' && m.rows.length>4) history = button('older',l('earlier'));
-    if (active === 'older') history = button('log',l('later'));
-    return [button(next,name),history,button('language',l('language')),button('summary',l('back'))];
+    const faults = section(page) === 'errors';
+    const log = page === 'log' || page === 'older';
+    add(0, 'summary', page === 'summary');
+    add(1, m.result && (faults ? page : 'errors0'), faults);
+    add(2, canTest && 'test');
+    add(3, m.result && 'drives', page === 'drives');
+    add(4, m.result && 'counts', page === 'counts');
+    add(5, log ? page : 'log', log);
+    add(6, m.result && 'raw', page === 'raw');
+    return items;
 }
-function navigate(ctl, action, persist, changed) {
+
+function pagingButtons(m) {
+    const page = current(m);
+    const count = m.result && m.result.faults ? m.result.faults.length : 0;
+    let previous, next;
+    if (section(page) === 'errors' && count > 5) {
+        const first = Number(page.slice(6));
+        if (first > 0) previous = 'errors'+(first-5);
+        if (first+5 < count) next = 'errors'+(first+5);
+    } else if ((page === 'log' || page === 'older') && m.rows.length > 4) {
+        if (page === 'older') previous = 'log';
+        else next = 'older';
+    } else return [];
+    return [
+        {id:'BTN_PREVIOUS',text:label(m.lang,'previous'),action:previous || 'none'},
+        {id:'BTN_NEXT',text:label(m.lang,'next'),action:next || 'none'},
+    ];
+}
+
+// The two controls never switch places. Keep distinct native Start IDs so a
+// delayed press cannot target the other shutter after a selection change.
+function testButtons(m) {
+    const busy = m.state === 'busy';
+    const canStop = busy && (!m.live || m.live.phase !== 'stopping');
+    const stop = {id:'BTN_STOP',text:label(m.lang,'stop'),action:canStop ? 'stop' : 'none'};
+    const kind = m.live ? m.live.kind : m.overlay === 'confirm' && m.selection;
+    if (kind !== 'upper' && kind !== 'lower') return busy ? [stop] : [];
+    const ready = !busy && !m.stopUnknown && m.parked === true && m.startReady === true && m.selection === kind;
+    return [
+        {id:'BTN_START_'+kind.toUpperCase(), text:label(m.lang,'start'),action:ready ? 'start' : 'none'},
+        stop,
+    ];
+}
+
+function navigate(ctl, action, changed) {
     const m = ctl.model;
     if (action === 'none') return;
-    if (action === 'stop') { if (m.state === 'busy') ctl.next(); return; }
-    if (m.state === 'busy') return;
-    if (SCOPES.indexOf(action) !== -1) {
-        m.languageFailed = false;
-        return ctl.run(action);
+    if (action === 'stop' || action === 'stopAndBack') {
+        if (m.state === 'busy') ctl.next(action === 'stopAndBack');
+        return;
     }
-    if (languages.indexOf(action) !== -1) {
-        m.lang = action;
-        m.languageFailed = !persist(action);
+    if (m.state === 'busy') return;
+    const canTest = m.parked === true && !m.stopUnknown;
+    if (action === 'test') {
+        if (!canTest || m.overlay) return;
         m.page = 0;
-        m.overlay = null;
-    } else if (action === 'language') {
-        m.returnTo = m.overlay;
-        m.overlay = action;
-    } else if (action === 'close') {
-        m.overlay = m.returnTo;
-    } else if (action === 'help') {
-        m.overlay = action;
+        m.live = null;
+        m.overlay = 'test';
+        m.selection = null;
+    } else if (action === 'upper' || action === 'lower') {
+        if (!canTest || !(m.overlay === 'test' || m.overlay === 'confirm' || m.live)) return;
+        m.live = null;
+        m.selection = action;
+        m.overlay = 'confirm';
+    } else if (action === 'start') {
+        if (testButtons(m).some(b=>b.action==='start')) return ctl.run(m.selection);
+        return;
     } else {
+        if ((m.overlay || m.live) && action !== 'summary') return;
         const index = pages(m).indexOf(action);
         if (index < 0) return;
         m.page = index;
+        m.live = null;
+        m.selection = null;
         m.overlay = null;
     }
+    if (ctl.sync) ctl.sync();
     changed();
 }
-module.exports = { bar, details, current, section, navigate, readLanguage, saveLanguage };
+module.exports = { bar, current, section, navigate, readLanguage, testButtons, pagingButtons };

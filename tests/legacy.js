@@ -39,7 +39,8 @@ async function exercise() {
         proxy: async () => ({}),
         on: async (proxy, name, handler) => { emit = handler; },
         onAvailable: async (proxy, handler) => handler(true),
-        call: async (proxy, name, message) => {
+        call: async (proxy, name, message, timeout, beforeSend) => {
+            beforeSend();
             assert.strictEqual(name,'sendTasuRequest');
             assert.strictEqual(message.targetAddress,0x12);
             const bytes = message.udsData.readUInt16BE(0);
@@ -61,23 +62,29 @@ async function exercise() {
     hu.start();
     await sleep(20);
     await hu.loopFn();
-    assert.strictEqual(count,0);
-    speed({speedVehicleCentreOfGravity:0});
-    hu.handlers.BTN_BOTH();
-    for(let i=0;i<60 && !fs.existsSync(saved);i++) {
+    assert(count > 0);
+    speed({speedVehicleCentreOfGravity:64});
+    // Let the first full reading and at least one automatic poll finish.
+    for(let i=0;i<80 && count<48;i++) {
         await sleep(100);
-        speed({speedVehicleCentreOfGravity:0});
+        speed({speedVehicleCentreOfGravity:64});
     }
-    assert.strictEqual(count,26);
-    assert.strictEqual(JSON.parse(fs.readFileSync(saved,'utf8'))[0].angle,80);
-    const controls = ['BTN_PAGE','BTN_TOP','BTN_TOP','BTN_TOP','BTN_BOTTOM','BTN_PAGE'];
+    assert(count>=48);
+    const readings = JSON.parse(fs.readFileSync(saved,'utf8'));
+    assert.strictEqual(readings.length,1);
+    assert.strictEqual(readings[0].angle,80);
+    const controls = ['BTN_DRIVES','BTN_STATUS','BTN_FAULTS','BTN_LOG','BTN_COUNTS','BTN_RAW'];
     for (const id of controls) {
         await sleep(150);
         await hu.loopFn();
         hu.handlers[id]();
     }
     assert.strictEqual(frames,7);
-    assert.strictEqual(count,26);
+    speed({speedVehicleCentreOfGravity:64});
+    const moving = count;
+    await sleep(350);
+    assert(count > moving);
+    if (hu.shutdown) await hu.shutdown();
     console.log(process.version+' / '+count+' simulated requests / '+frames+' frames / OK');
 }
 exercise().then(() => {

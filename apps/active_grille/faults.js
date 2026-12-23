@@ -134,7 +134,8 @@ function decode(uds) {
             status: statusText(flags),
         });
     }
-    return result;
+    // Keep ECU order within each group, including on older JS runtimes.
+    return result.filter(f => f.active).concat(result.filter(f => !f.active));
 }
 
 module.exports = { decode };

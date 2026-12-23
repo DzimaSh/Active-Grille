@@ -39,12 +39,16 @@ def read_spec(folder):
         raise ValueError("ID7 and a four-character loggingId are required")
     if spec.get("autostart") or spec.get("assets") or spec.get("requires") or spec.get("mguInternet"):
         raise ValueError("Only a manual-start app without downloads or extra tools is supported")
-    if not spec["screens"] or any(len(screen.get("buttons", [])) > 4 for screen in spec["screens"]):
-        raise ValueError("A screen is required, with at most four ID7 bar buttons")
+    if not spec["screens"]:
+        raise ValueError("A screen is required")
     for screen in spec["screens"]:
         buttons = screen.get("buttons", [])
         if not buttons:
             continue
+        # ID7 scrolls the native bar as the driver turns the controller.
+        ids = {button[0] for button in buttons}
+        if len(ids) != len(buttons) or not ids.issuperset(screen.get("hiddenButtons", [])):
+            raise ValueError("Expected distinct button IDs and known hidden buttons")
         texts = screen.get("buttonTexts", {})
         for language in ("ru", "be", "en"):
             labels = texts.get(language)
@@ -75,8 +79,7 @@ def write_resources(base, spec, icon):
     common = base / "variantGroups" / "Common"
     (common / "images").mkdir(parents=True)
     (common / "images" / icon_name).write_bytes(icon)
-    # ID7 has no be_BY resource bundle. Keep all three sets of labels in
-    # app-spec.json so a manual language selection can override these defaults.
+    # ID7 has no be_BY resource bundle. The app can restore a saved preference.
     for language in LANGS:
         bundle = strings.copy()
         code = "ru" if language == "ru_RU" else "en"

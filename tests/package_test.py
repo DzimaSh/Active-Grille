@@ -160,10 +160,32 @@ class StorePackage(unittest.TestCase):
         screen = self.spec["screens"][0]
         labels = screen["buttonTexts"]
         self.assertEqual(set(labels), {"be", "ru", "en"})
+        self.assertEqual(labels["ru"][:7], ["Состояние", "Ошибки", "Тест", "Показатели", "Счётчики", "Журнал", "Данные DME"])
+        self.assertEqual(labels["ru"][7:], ["Назад", "Верхние", "Нижние"])
         self.assertEqual(labels["ru"], [label for _, label in screen["buttons"]])
         self.assertEqual(len(labels["be"]), len(screen["buttons"]))
         self.assertTrue(any("і" in label for label in labels["be"]))
         buttons = {c["name"]: c for state in states.values() for c in state["components"].values()}
+        state = next(v for v in states.values() if v["name"] == "MAIN")
+        groups = {g.attrib["name"]: [state["components"][c.attrib["id"]]["name"]
+                                     for c in g.findall("component")]
+                  for g in xml.find("container").findall("layoutGroup")}
+        self.assertEqual(groups["Bar"], [name for name, _ in screen["buttons"]])
+        self.assertEqual(groups["List"], ["MAIN_GFX", "TEST_PHASE", "TEST_VALUES",
+                                          "TEST_RECENT", "TEST_PARK", "TEST_CLEAR",
+                                          "BTN_START_UPPER", "BTN_START_LOWER", "BTN_STOP",
+                                          "BTN_PREVIOUS", "BTN_NEXT"])
+        self.assertIn("BTN_BACK", screen["hiddenButtons"])
+        for name in groups["List"][1:]:
+            self.assertEqual(buttons[name]["properties"]["Visible"]["value"], 0)
+            if name.startswith("BTN_"):
+                self.assertEqual(buttons[name]["type"], "button")
+                self.assertEqual(set(buttons[name]["rows"][0]), {"Text1stCol", "Text2ndCol"})
+                self.assertEqual(buttons[name]["properties"]["Focusable"]["value"], 2)
+        for name, _ in screen["buttons"]:
+            properties = buttons[name]["properties"]
+            self.assertEqual(properties["Visible"]["value"], int(name not in screen["hiddenButtons"]))
+            self.assertEqual(properties["Focusable"]["value"], 3)
         text_ids = [buttons[name]["rows"][0]["Text"]["value"] for name, _ in screen["buttons"]]
         texts = (Path("rhmiData") / variants["stringsPath"]).as_posix()
         languages = {Path(p).stem for p in self.files if p.startswith(texts + "/")}
@@ -192,27 +214,45 @@ class StorePackage(unittest.TestCase):
             const assert = require('assert');
             const {Display} = require('./kit/runtime/display');
             const spec = require('./apps/active_grille/app.json');
-            const screen = new Display({onVisible(){}}, {info(){}}, spec, {get(){}, onChange(){}}, () => {});
-            screen.gpu = {ready:true, native:true, touch:true, screen:{w:1920, h:720}};
+            const {EventEmitter} = require('events');
+            const components = new Map(spec.screens[0].buttons.map(([id])=>[id,new EventEmitter()]));
+            const ui = {onVisible(){},isVisible:id=>id==='MAIN',rhmi:{getByName: id=>components.get(id)}};
+            const screen = new Display(ui, {info(){}}, spec, {get(){}, onChange(){}}, () => {});
+            screen.gpu = {ready:true, native:true, touch:true, screen:{w:1920, h:720},
+                visible:true,show(v){this.visible=v;}};
             assert.strictEqual(screen.ownable(), false);
+            screen.barVisible('MAIN_GFX',false);
+            assert.strictEqual(screen.gpu.visible,false);
+            assert.strictEqual(screen._shown(),false);
+            screen.barVisible('MAIN_GFX',true);
+            assert.strictEqual(screen._shown(),true);
             const buttons = screen.buttons();
-            assert.deepStrictEqual(buttons.map(b => b.id), ['BTN_TOP','BTN_BOTTOM','BTN_BOTH','BTN_PAGE']);
-            assert(buttons.every(b => b.x + b.w <= 1920));
+            assert.deepStrictEqual(buttons.map(b => b.id), ['BTN_STATUS','BTN_FAULTS','BTN_TEST','BTN_DRIVES',
+                'BTN_COUNTS','BTN_LOG','BTN_RAW']);
+            assert(buttons[buttons.length-1].x + buttons[buttons.length-1].w > 1920);
+            for (const b of buttons.concat(buttons.slice().reverse())) {
+                components.get(b.id).emit('focus',{value:true});
+                assert.strictEqual(screen.focused,b.id);
+                assert(b.x - screen.barOff >= 132);
+                assert(b.x + b.w - screen.barOff <= 1920);
+            }
+            assert.strictEqual(screen.barOff,0);
         """
         subprocess.run(["node", "-e", code], cwd=self.checkout, check=True,
                        env=dict(os.environ, MGU_RENDERER="software"))
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to draw the first frame")
-    def test_offline_start_and_language_switch(self):
+    def test_offline_start_and_saved_language(self):
         code = """
             const assert = require('assert');
             const fs = require('fs');
             const path = require('path');
             const {headUnit} = require(process.argv[1]);
             process.on('unhandledRejection', error => { throw error; });
-            const initial = process.argv[2], next = process.argv[3];
+            const initial = process.argv[2];
             const stage = path.resolve("dist/active_grille");
-            const labels = {};
+            const labels = {}, enabled = {};
+            fs.writeFileSync(path.join(stage, 'language.txt'), initial);
             let rendered = 0, clock = Date.now();
             Date.now = () => clock;
             const hu = headUnit(stage, {
@@ -225,9 +265,10 @@ class StorePackage(unittest.TestCase):
                     rendered++;
                 }
             });
+            hu.ui.isVisible = id => id === 'MAIN';
             hu.ui.text = async (id, value) => { labels[id] = value; };
-            const ids = ['BTN_TOP','BTN_BOTTOM','BTN_BOTH','BTN_PAGE'];
-            const bar = () => ids.map(id => labels[id]);
+            hu.ui.enabled = async (id, value) => { enabled[id] = value; };
+            const bar = () => hu.display.buttons().map(b => labels[b.id]);
             const home = hu.spec.screens[0].buttonTexts;
             const press = async id => {
                 hu.handlers[id]();
@@ -237,20 +278,22 @@ class StorePackage(unittest.TestCase):
             hu.start();
             setImmediate(async () => {
                 await hu.loopFn();
-                assert.deepStrictEqual(bar(), home[initial]);
-                await press('BTN_PAGE');
-                await press('BTN_BOTH');
-                assert.deepStrictEqual(bar().slice(0, 3), ['Русский', 'Беларуская', 'English']);
-                await press(ids[['ru', 'be', 'en'].indexOf(next)]);
-                assert.deepStrictEqual(bar(), home[next]);
-                assert.strictEqual(fs.readFileSync(path.join(stage, 'language.txt'), 'utf8').trim(), next);
-                assert.strictEqual(rendered, 4);
+                assert.deepStrictEqual(bar(), home[initial].slice(0,7));
+                assert.strictEqual(enabled.BTN_FAULTS, false);
+                assert.strictEqual(enabled.BTN_TEST, false);
+                await press('BTN_TEST');
+                assert.deepStrictEqual(bar(), home[initial].slice(0,7));
+                await press('BTN_LOG');
+                assert.deepStrictEqual(bar(), home[initial].slice(0,7));
+                assert.strictEqual(enabled.BTN_BACK,undefined);
+                await press('BTN_STATUS');
+                assert.deepStrictEqual(bar(), home[initial].slice(0,7));
+                assert.strictEqual(rendered,3);
+                hu.shutdown();
             });
         """
-        # Restart the staged app after each selection using the same private data directory.
-        for current, following in [("ru", "be"), ("be", "en"), ("en", "ru")]:
-            subprocess.run(["node", "-e", code,
-                            str(ROOT / "kit/tools/hu-stub.js"), current, following],
+        for current in ["ru", "be", "en"]:
+            subprocess.run(["node", "-e", code, str(ROOT / "kit/tools/hu-stub.js"), current],
                            cwd=self.checkout, check=True, timeout=15, env=dict(os.environ, MGU_RENDERER="software"))
 
     def test_packaged_alphabets(self):

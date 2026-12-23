@@ -61,10 +61,11 @@ function headUnit(stage, o) {
         text: async (n, t) => console.log('text', n, JSON.stringify(t)),
         cells: async (n, r, x) => console.log('cells', n, r, JSON.stringify(x)),
         rows: async (n, c) => console.log('rows', n, c),
-        visible: async () => {}, enabled: async () => {}, checked: async () => {},
+        visible: async (id,on) => display.barVisible(id,on), enabled: async () => {}, checked: async () => {},
         onClick: (n, fn) => { handlers[n] = fn; },
         open: async (n) => { console.log('open', n); if (loops[n]) shown = n; }, close: async () => {},
         isVisible: (n) => !!process.env.MGU_RENDERD_FILE && n === shown, onVisible: () => {}, comp: () => ({}),
+        hasFocus: () => hu.focused !== false, onFocus: fn => hu.on('focus',fn),
     };
     if (live) ui._image = (name, cv) => o.image(name, cv);
     const themeFn = () => require(path.join(kitDir, 'themes')).theme(settings.get('theme'));
@@ -82,6 +83,7 @@ function headUnit(stage, o) {
     hu.settingsRows = [];
     const ctx = hu.ctx = {
         ui, settings, spec, dataDir: out, log, display,
+        onShutdown(fn) { hu.shutdown = fn; },
         canvas: (w, h) => display.canvas(w, h),
         onTab(fn) { display.onTab = fn; },
         // as kit/mgu.js: the kit's own screen (tabs, page buttons, sheets, scrolling) where the renderer has the app
@@ -183,7 +185,9 @@ function liveUi(hu, displayOf, softImage) {
         // the slim bar mirrors a bar button's text (as mgu.js Ui.text)
         text: async (n, t, row, cell) => { if (!row && (!cell || cell === 'Text')) displayOf().label(n, t); },
         cells: async () => {}, rows: async () => {}, selected: async () => {},
-        visible: async () => {}, enabled: async () => {}, checked: async () => {},
+        visible: async (id,on) => { comp(id).visible = on; displayOf().barVisible(id,on); },
+        enabled: async (id,on) => { comp(id).enabled = on; },
+        checked: async (id,on) => { comp(id).checked = on; },
         onClick: (n, fn) => comp(n).on('action', (ev) => {
             log.info('click ' + n);
             Promise.resolve().then(() => fn(ev || {})).catch((e) => log.error('click ' + n, e));
@@ -337,7 +341,11 @@ function runLive(stage, dataDir) {
     const focusables = () => {
         const sc = (spec.screens || []).find((s) => s.name === hu.stack[hu.stack.length - 1]);
         if (!sc) return [];
-        return sc.kind === 'canvas' ? (sc.buttons || []).map((b) => b[0]) : (sc.items || []).filter((i) => i[0] === 'button').map((i) => i[1]);
+        const rows = sc.kind === 'canvas' ? sc.contentRows : sc.items;
+        const ids = (rows || []).filter(i=>(i[0]==='button' || i[0]==='twocol') &&
+            (sc.kind !== 'canvas' || ui.comp(i[1]).visible)).map(i=>i[1]);
+        if (sc.kind === 'canvas') ids.push(...hu.display.buttons().map(b=>b.id));
+        return ids.filter(id=>ui.comp(id).enabled !== false);
     };
     const focus = (id) => {
         if (id === focused) return;
@@ -364,7 +372,7 @@ function runLive(stage, dataDir) {
         const d = hu.display, sc = d.screen;
         if (!sc || hu.stack[hu.stack.length - 1] !== sc.name || d.hmiBarHidden || y < HMI.barTop + 4) return;
         const b = d.buttons().find((q) => x >= q.x - d.barOff && x < q.x - d.barOff + q.w);
-        if (b) { log.info('HMI: ' + b.id + ' tapped'); ui.comp(b.id).emit('action', {}); }
+        if (b && ui.comp(b.id).enabled !== false) { log.info('HMI: ' + b.id + ' tapped'); ui.comp(b.id).emit('action', {}); }
     };
     // the renderer's caps changed (touch routing): connect again now, as after the car's renderer restarted (the app
     // keeps its state; RenderClient's own retry would take 3 s)

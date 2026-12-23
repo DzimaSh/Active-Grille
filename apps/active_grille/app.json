@@ -1,8 +1,8 @@
 {
   "id": "active_grille",
   "title": "Active Grille",
-  "version": "0.3.1",
-  "description": "Read-only BMW radiator shutter diagnostics. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2).",
+  "version": "0.4.6",
+  "description": "BMW radiator shutter monitor and individual SP18 tests. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2).",
   "vendor": "DzimaSh",
   "loggingId": "AGRL",
   "mguHmi": [
@@ -22,8 +22,12 @@
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
     },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "engine speed for shutter tests",
+      "statusEngineSpeed2": "rs"
+    },
     "de.bmw.infrastructure.VehicleCondition": {
-      "_optional": "vehicle sleep state",
+      "_optional": "vehicle sleep and ignition state",
       "VehicleCondition": "rs",
       "vehicleConditionNoCrc": "rs"
     }
@@ -35,42 +39,141 @@
       "title": "Active Grille",
       "buttons": [
         [
-          "BTN_TOP",
+          "BTN_STATUS",
+          "Состояние"
+        ],
+        [
+          "BTN_FAULTS",
+          "Ошибки"
+        ],
+        [
+          "BTN_TEST",
+          "Тест"
+        ],
+        [
+          "BTN_DRIVES",
+          "Показатели"
+        ],
+        [
+          "BTN_COUNTS",
+          "Счётчики"
+        ],
+        [
+          "BTN_LOG",
+          "Журнал"
+        ],
+        [
+          "BTN_RAW",
+          "Данные DME"
+        ],
+        [
+          "BTN_BACK",
+          "Назад"
+        ],
+        [
+          "BTN_UPPER",
           "Верхние"
         ],
         [
-          "BTN_BOTTOM",
+          "BTN_LOWER",
           "Нижние"
-        ],
-        [
-          "BTN_BOTH",
-          "Обе секции"
-        ],
-        [
-          "BTN_PAGE",
-          "Ещё"
         ]
       ],
       "buttonTexts": {
         "ru": [
+          "Состояние",
+          "Ошибки",
+          "Тест",
+          "Показатели",
+          "Счётчики",
+          "Журнал",
+          "Данные DME",
+          "Назад",
           "Верхние",
-          "Нижние",
-          "Обе секции",
-          "Ещё"
+          "Нижние"
         ],
         "be": [
+          "Стан",
+          "Памылкі",
+          "Тэст",
+          "Паказанні",
+          "Лічыльнікі",
+          "Журнал",
+          "Даныя DME",
+          "Назад",
           "Верхнія",
-          "Ніжнія",
-          "Абедзве секцыі",
-          "Яшчэ"
+          "Ніжнія"
         ],
         "en": [
+          "Status",
+          "Faults",
+          "Test",
+          "Readings",
+          "Counters",
+          "History",
+          "DME data",
+          "Back",
           "Upper",
-          "Lower",
-          "Both",
-          "More"
+          "Lower"
         ]
-      }
+      },
+      "hiddenButtons": [
+        "BTN_BACK",
+        "BTN_UPPER",
+        "BTN_LOWER"
+      ],
+      "contentRows": [
+        [
+          "header",
+          "TEST_PHASE",
+          "Actuator test"
+        ],
+        [
+          "text",
+          "TEST_VALUES",
+          ""
+        ],
+        [
+          "text",
+          "TEST_RECENT",
+          ""
+        ],
+        [
+          "text",
+          "TEST_PARK",
+          "Park, turn the engine off and switch the ignition on."
+        ],
+        [
+          "text",
+          "TEST_CLEAR",
+          "Keep hands and objects away from the shutters."
+        ],
+        [
+          "twocol",
+          "BTN_START_UPPER",
+          "Start"
+        ],
+        [
+          "twocol",
+          "BTN_START_LOWER",
+          "Start"
+        ],
+        [
+          "twocol",
+          "BTN_STOP",
+          "Stop"
+        ],
+        [
+          "twocol",
+          "BTN_PREVIOUS",
+          "Previous"
+        ],
+        [
+          "twocol",
+          "BTN_NEXT",
+          "Next"
+        ]
+      ]
     }
   ],
   "settings": [],
@@ -78,15 +181,15 @@
   "texts": {
     "ru": {
       "title": "Active Grille",
-      "description": "Read-only BMW radiator shutter diagnostics. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2)."
+      "description": "BMW radiator shutter monitor and individual SP18 tests. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2)."
     },
     "en": {
       "title": "Active Grille",
-      "description": "Read-only BMW radiator shutter diagnostics. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2)."
+      "description": "BMW radiator shutter monitor and individual SP18 tests. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2)."
     },
     "be": {
       "title": "Active Grille",
-      "description": "Read-only BMW radiator shutter diagnostics. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2)."
+      "description": "BMW radiator shutter monitor and individual SP18 tests. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2)."
     }
   }
 }

@@ -1,8 +1,8 @@
 {
   "name": "active-grille-id7",
-  "description": "Read-only radiator shutter diagnostics for iDrive 7 and DME8FF_R.",
+  "description": "BMW radiator shutter monitor and individual SP18 tests. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2).",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.6",
   "scripts": {
     "build": "python3 -B kit/tools/build.py",
     "test": "npm run build && node --test tests/*.test.js && python3 -B tests/package_test.py && node tests/legacy.js",

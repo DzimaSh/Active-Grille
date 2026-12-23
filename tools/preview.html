@@ -8,56 +8,286 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;display:grid;place-items:center;min-height:100vh;background:#050609;color:#f6f7fb;font:16px/1.5 system-ui,sans-serif}
-main{width:min(97vw,1280px);padding:16px 0}
+main{width:min(96vw,1280px,204vh);min-width:0;padding:12px 0}
 h1{font-size:clamp(21px,3vw,32px);letter-spacing:-.03em;margin:0 auto 0 0}
-header{display:flex;align-items:center;gap:1em;flex-wrap:wrap;margin:0 1.5% 1.6%}
+header{display:flex;align-items:center;gap:.7em;margin:0 1.5% 1.6%}
 select{font:inherit;color:#f3f5fc;border:1px solid #3c4651;border-radius:4px;padding:.3em .6em;background:#141a22}
 p{color:#b4bdcb;margin:1.2em 1.5%;font-size:clamp(13px,1.4vw,16px)}
 section{border:1px solid #28303b;overflow:hidden;background:#04070b}
+#panel{position:relative;container-type:inline-size;background:#070b10;/*ACTIONS*/}
 img{width:100%;display:block;aspect-ratio:1600/520}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:.5%;padding:0 2% 1%}
-button{border:none;background:linear-gradient(#161e29,#0c1119);font:inherit;font-size:clamp(12px,1.95vw,25px);padding:4% 0;color:inherit;cursor:pointer}
-button:hover,button:focus-visible,button:active{background:linear-gradient(#45221c,#933d28 60%,#c44928);box-shadow:inset 0 -2px #ff8950}
-@media(max-width:600px){select{font-size:13px}header{margin-bottom:4%}}
+/* Dimensions come from the same rectangles as the in-car touch targets. */
+#panel button{position:absolute;top:var(--y);height:var(--h);width:var(--w);right:var(--x);display:flex;align-items:center;justify-content:center;
+  white-space:nowrap;padding:0;font-size:clamp(14px,1.875cqw,24px);font-weight:550;
+  background:linear-gradient(#263849,#121f2c);box-shadow:inset 0 -2px #557087}
+#panel .first{right:calc(var(--x) + var(--w) + var(--gap))}
+#panel button[hidden]{display:none}
+#panel button:disabled{color:#77899c;background:#111b26;box-shadow:none;cursor:default}
+#panel button:enabled:hover{filter:brightness(1.2)}
+#panel button:focus-visible{outline:2px solid white;outline-offset:-4px}
+/* Keep the rail at the same height on all narrow screens. */
+@container (max-width:800px){
+  #panel img{padding-bottom:46px;box-sizing:content-box}
+  #panel button{--w:min(84px,40%);--gap:8px;top:auto;bottom:6px;height:36px;font-size:14px}
+}
+nav{display:flex;flex-flow:row nowrap;align-items:stretch;padding:0 1.5% 1%;--slots:4;--height:clamp(48px,5.5vw,76px)}
+#window{flex:1;min-width:0;overflow:hidden;overflow:clip;touch-action:pan-y pinch-zoom}
+#rail{display:flex;flex-flow:row nowrap;transform:translateX(calc(-100% * var(--first,0) / var(--slots)));transition:transform .19s ease-out}
+button{color:inherit;cursor:pointer;height:var(--height);border:none;font:inherit;user-select:none;touch-action:manipulation}
+#rail button{flex:0 0 calc(100% / var(--slots));min-width:0;padding:0 2px;white-space:nowrap;overflow:hidden;
+  font-size:clamp(13px,2.1vw,28px);background:linear-gradient(#202b39,#0c1119);border-inline:2px solid #04070b}
+#rail button[hidden]{display:none}
+#rail button:disabled{color:#8191a6;cursor:default}
+#rail button:enabled:hover{background:#263a51}
+#rail button[aria-current=page],#rail:not(.selected) button.cursor{color:white;background:linear-gradient(#45221c,#933d28 60%,#c44928);box-shadow:inset 0 -3px #ff8950}
+#rail.selected button.cursor:focus:not([aria-current=page]),button:focus-visible{outline:2px solid #ffab79;outline-offset:-4px}
+.arrow{flex:0 0 clamp(32px,5vw,70px);display:grid;place-items:center;background:transparent;color:#ff8950}
+.arrow:hover{background:#171f2b}
+.arrow:before{content:'';display:block;width:clamp(9px,1.1vw,16px);aspect-ratio:1;border:solid currentColor;border-width:3px 3px 0 0;transform:rotate(45deg)}
+#left:before{transform:rotate(-135deg)}
+@media(max-width:760px){select{font-size:13px}header{margin-bottom:4%}nav{--slots:3}#rail button{font-size:clamp(14px,2.8vw,20px)}}
+@media(max-width:500px){nav{--slots:2}#rail button{font-size:clamp(12px,3.8vw,18px)}}
+nav.test{--slots:3}
+nav.test .arrow{display:none}
+@media(prefers-reduced-motion:reduce){#rail{transition:none}}
 </style>
 </head>
 <body>
 <main>
 <header><h1>Active Grille</h1>
-<select id="mode" aria-label="DME">
-<option value="partial">Частичные данные</option>
-<option value="sp18">SP18</option>
-<option value="pkks">AKKS-LIN / PKKS</option>
-</select>
 <select id="lang" aria-label="Язык / Мова / Language">
 <option value="ru">Русский</option><option value="be">Беларуская</option><option value="en">English</option>
 </select></header>
-<section><img id="frame" alt="Active Grille"><nav><button></button><button></button><button></button><button></button></nav></section>
+<section>
+<div id="panel">
+<img id="frame" alt="Active Grille">
+<button id="start" class="first" type="button" hidden disabled></button>
+<button id="stop" type="button" hidden disabled></button>
+<button id="BTN_PREVIOUS" class="first" type="button" hidden disabled></button>
+<button id="BTN_NEXT" type="button" hidden disabled></button>
+</div>
+<nav>
+<button type="button" class="arrow" id="left" aria-label="Влево"></button>
+<div id="window"><div id="rail"></div></div>
+<button type="button" class="arrow" id="right" aria-label="Вправо"></button>
+</nav>
+</section>
 <p id="info"></p>
 </main>
 <script>
 const data = /*DATA*/;
-const notes = {
- ru:'Демо без подключения к автомобилю. Все показания вымышлены.',
- be:'Дэма без падключэння да аўтамабіля. Усе паказанні выдуманыя.',
- en:'Offline demo. These example readings do not come from a vehicle.'
+const copy = {
+  ru:['Влево','Вправо','На стоянке','В движении','Демо. Листайте меню колесом, стрелками или свайпом. Нажмите Enter или выберите пункт касанием.'],
+  be:['Улева','Управа','На стаянцы','У руху','Дэма. Гартайце меню колцам, стрэлкамі або свайпам. Націсніце Enter ці дакраніцеся да пункта.'],
+  en:['Scroll left','Scroll right','Parked','In motion','Demo. Scroll with the wheel, arrow keys or a swipe. Press Enter or tap an item to select it.']
 };
-const buttons = Array.from(document.querySelectorAll('button'));
+const panelHint = {
+  ru:['Выберите «Запуск» или нажмите ↑ и Enter.', 'Нажмите «Стоп», чтобы прервать тест.',
+    'Нажмите ↑ для перехода к страницам, ← или → для выбора и Enter для открытия. Вернуться к меню можно клавишей ↓.'],
+  be:['Выберыце «Запуск» або націсніце ↑ і Enter.', 'Націсніце «Спыніць», каб перапыніць тэст.',
+    'Націсніце ↑ для пераходу да старонак, ← ці → для выбару і Enter для адкрыцця. Клавіша ↓ вяртае да меню.'],
+  en:['Select Start or press ↑ and Enter.', 'Select Stop to end the test.',
+    'Press ↑ for page controls, ← or → to choose and Enter to open. Press ↓ to return to the menu.']
+};
 const picker = document.querySelector('#lang');
-const mode = document.querySelector('#mode');
-let current;
-function show(id) {
-  current = data.screens[id];
-  picker.value = current.lang;
-  mode.value = id.split('/')[0];
-  mode.options[0].textContent = {ru:'Частичные данные',be:'Няпоўныя даныя',en:'Partial data'}[current.lang];
-  document.documentElement.lang = current.lang;
-  document.querySelector('#frame').src = 'data:image/png;base64,'+data.images[current.image];
-  document.querySelector('#info').textContent = notes[current.lang];
-  buttons.forEach((b,i)=>{ b.textContent = current.labels[i]; });
+const frame = document.querySelector('#frame');
+const start = document.querySelector('#start');
+const stop = document.querySelector('#stop');
+const previous = document.querySelector('#BTN_PREVIOUS');
+const next = document.querySelector('#BTN_NEXT');
+const panelButtons = [start,stop,previous,next];
+const panelChoices = () => panelButtons.filter(b=>!b.hidden && !b.disabled);
+const nav = document.querySelector('nav');
+const rail = document.querySelector('#rail');
+const viewport = document.querySelector('#window');
+const left = document.querySelector('#left');
+const right = document.querySelector('#right');
+const info = document.querySelector('#info');
+const buttons = new Map();
+const presses = new WeakMap();
+let route, current, tick = 0, testTimer, cursor, first = 0;
+let revision = 0;
+const slots = () => Number(getComputedStyle(rail).getPropertyValue('--slots'));
+const phase = () => tick < data.period ? 'parked' : 'moving';
+const controls = () => current.controls;
+const enabled = () => controls().filter(c=>c.link);
+function paint() {
+  const image = current.frames ? current.frames[tick % data.period] : current.image;
+  frame.src = 'data:image/png;base64,'+data.images[image];
 }
-buttons.forEach((b,i)=>{ b.onclick = ()=>show(current.links[i]); });
-picker.onchange = mode.onchange = ()=>show(mode.value+'/both/'+picker.value+'/0/summary');
+
+// Keep one row of full-width slots. Only the rail moves; automatic updates
+// replace the image without moving the selected item or resetting focus.
+function position(scroll,focus) {
+  const list = controls(), n = slots(), i = list.findIndex(c=>c.id===cursor);
+  if (scroll) first = i - 1;
+  first = Math.max(0, Math.min(first,i,list.length-n));
+  if (i>=first+n) first = i-n+1;
+  rail.style.setProperty('--first',String(first));
+  rail.classList.toggle('selected',list.some(c=>c.selected));
+  list.forEach(c=>{
+    const b = buttons.get(c.id);
+    b.classList.toggle('cursor',c.id===cursor);
+    b.tabIndex = c.id===cursor ? 0 : -1;
+  });
+  if (focus) buttons.get(cursor).focus({preventScroll:true});
+}
+function move(step) {
+  const choices = enabled();
+  if (!choices.length) return;
+  const i = choices.findIndex(c=>c.id===cursor);
+  cursor = choices[(i+step+choices.length)%choices.length].id;
+  position(true,true);
+}
+// A gesture that began on an earlier screen cannot activate the replacement
+// control. A running test keeps the same Stop action across sample updates.
+function bind(b,c,menu=false) {
+  b.hidden = !c;
+  b.disabled = !c?.link;
+  b.textContent = c?.text || '';
+  b.onpointerdown = () => presses.set(b,revision);
+  b.onpointercancel = () => presses.delete(b);
+  const activate = e=>{
+    if (b.onclick!==activate || b.hidden || b.disabled) return;
+    const before = presses.get(b);
+    presses.delete(b);
+    if (e?.detail>1 || (before!==undefined && before!==revision)) return;
+    if (menu) cursor = b.id;
+    show(c.link,b);
+  };
+  b.onclick = c?.link ? activate : null;
+}
+function show(id,source) {
+  if (!data.screens[id]) return;
+  clearTimeout(testTimer);
+  const focused = source || document.activeElement;
+  const inPanel = panelButtons.includes(focused);
+  const inMenu = rail.contains(focused);
+  const wasRunning = !!current?.tests?.[1]?.link;
+  route = id;
+  current = data.screens[id];
+  if (current.locked && tick<3) current = {...current,...current.locked};
+  const lang = picker.value = id.split('/')[1];
+  document.documentElement.lang = lang;
+  const labels = copy[lang];
+  left.setAttribute('aria-label',labels[0]);
+  right.setAttribute('aria-label',labels[1]);
+  paint();
+  const items = controls();
+  nav.classList.toggle('test',items.some(c=>c.id==='BTN_UPPER'));
+  const tests = current.tests || [];
+  const running = !!tests[1]?.link;
+  if (!wasRunning || !running) revision++;
+  const paging = current.paging || [];
+  // Live screens already show the vehicle state alongside the timestamp.
+  const hint = running ? panelHint[lang][1] : tests[0]?.link ? panelHint[lang][0] :
+    paging.length ? panelHint[lang][2] : labels[4];
+  info.textContent = current.frames ? hint : labels[phase()==='parked'?2:3]+'   ·   '+hint;
+  bind(start,tests[0]);
+  bind(stop,tests[1]);
+  for (const b of [previous,next]) bind(b,paging.find(c=>c.id===b.id));
+  for (const b of buttons.values()) b.hidden = !items.some(c=>c.id===b.id);
+  items.forEach((c,i)=>{
+    let b = buttons.get(c.id);
+    if (!b) {
+      b = document.createElement('button');
+      b.id = c.id;
+      buttons.set(b.id,b);
+      rail.append(b);
+    }
+    b.style.order = i;
+    bind(b,c,true);
+    b.setAttribute('aria-current',c.selected?'page':'false');
+  });
+  const choices = enabled();
+  if (!choices.some(c=>c.id===cursor)) {
+    const target = choices.find(c=>c.selected) ||
+      choices.find(c=>c.id!=='BTN_BACK') || choices[0];
+    cursor = target.id;
+  }
+  const available = panelChoices();
+  const target = running && !wasRunning ? stop :
+    inPanel && !(wasRunning && !running) ? (available.includes(focused) ? focused : available[0]) : null;
+  position(false,!target && (inMenu || inPanel));
+  if (target && target!==document.activeElement) target.focus({preventScroll:true});
+  const screen = current, scheduled = revision;
+  if (screen.next) testTimer = setTimeout(()=>{
+    if (scheduled===revision && screen===current) show(screen.next);
+  },1000);
+}
+function syncRoute() {
+  const prefix = phase()+'/'+picker.value+'/';
+  const same = prefix+route.split('/').slice(2).join('/');
+  // The moving phase never contains a test, including pending confirmations.
+  show(data.screens[same] ? same : prefix+'summary');
+}
+picker.onchange = syncRoute;
+left.onclick = ()=>move(-1);
+right.onclick = ()=>move(1);
+window.addEventListener('resize',()=>position(false,false));
+document.addEventListener('keydown',e=>{
+  if (e.target===picker || e.ctrlKey || e.altKey || e.metaKey) return;
+  const inPanel = panelButtons.includes(e.target);
+  const available = panelChoices();
+  if (e.key==='Enter' || e.key===' ') {
+    e.preventDefault();
+    if (e.repeat) return;
+    const b = e.target===document.body ? buttons.get(cursor) : e.target;
+    if (b && !b.hidden && !b.disabled && (b===left || b===right || inPanel || rail.contains(b))) {
+      presses.delete(b);
+      b.click();
+    }
+    return;
+  }
+  if (e.key==='ArrowUp' && available.length) {
+    e.preventDefault();
+    if (!inPanel) available[0].focus({preventScroll:true});
+    return;
+  }
+  if (inPanel && e.key.startsWith('Arrow')) {
+    e.preventDefault();
+    if (e.key==='ArrowDown') position(false,true);
+    else {
+      const step = e.key==='ArrowLeft' ? -1 : 1;
+      const b = available[available.indexOf(e.target)+step];
+      if (b) b.focus({preventScroll:true});
+    }
+    return;
+  }
+  const step = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[e.key];
+  if (step) { e.preventDefault(); move(step); }
+  else if (e.key==='Escape' && controls().some(c=>c.id==='BTN_BACK')) buttons.get('BTN_BACK').click();
+});
+let lastWheel = -Infinity;
+document.querySelector('section').addEventListener('wheel',e=>{
+  if (e.ctrlKey || e.metaKey || !(e.deltaY || e.deltaX)) return;
+  e.preventDefault();
+  if (e.timeStamp-lastWheel<100) return;
+  lastWheel = e.timeStamp;
+  move(Math.sign(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY));
+},{passive:false});
+let pointer;
+viewport.addEventListener('pointerdown',e=>{
+  if (e.isPrimary) pointer = {x:e.clientX,y:e.clientY};
+});
+viewport.addEventListener('pointercancel',()=>{ pointer = null; });
+viewport.addEventListener('pointerup',e=>{
+  if (!pointer || !e.isPrimary) return;
+  const dx = pointer.x-e.clientX, dy = pointer.y-e.clientY;
+  pointer = null;
+  if (Math.abs(dx)<26 || Math.abs(dx)<Math.abs(dy)) return;
+  // A swipe must not also activate the button under the finger.
+  const swallow = ev=>{ev.preventDefault(); ev.stopPropagation();};
+  viewport.addEventListener('click',swallow,{capture:true,once:true});
+  setTimeout(()=>viewport.removeEventListener('click',swallow,true),350);
+  move(Math.sign(dx));
+});
 show(data.start);
+setInterval(()=>{
+  tick = (tick+1) % (2*data.period);
+  if (tick%data.period===0) syncRoute();
+  else if (tick===3 && current.locked) show(route);
+  else if (current.frames) paint();
+},1000);
 </script>
 </body></html>

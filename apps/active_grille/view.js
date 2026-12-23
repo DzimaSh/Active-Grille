@@ -1,48 +1,53 @@
 'use strict';
-const { compare, openShare } = require('./history');
-const { label, names, languages } = require('./labels');
-const { translate } = require('./messages');
-const { current, details, section } = require('./navigation');
-const { fascia } = require('./fascia');
 
-const WHITE = '#F9FBFF', SILVER = '#C5D2E0', MUTED = '#9FADBF', LINE = '#394756';
-const ORANGE = '#FF8950', AMBER = '#FFC36A', HOT = '#FF8172', BLUE = '#90D8FF';
+const { compare, openShareText } = require('./history');
+const { label } = require('./labels');
+const { translate } = require('./messages');
+const { current, section } = require('./navigation');
+
+const WHITE = '#F5F8FC', SILVER = '#B5C6D9', MUTED = '#93A7BD', LINE = '#314253';
+const ORANGE = '#FF8950', AMBER = '#FFC36A', HOT = '#FF887F', BLUE = '#88D4FF', GREEN = '#83E1BF';
+const LEFT = 64, RIGHT = 1536, WIDTH = RIGHT - LEFT;
 const pad = n => ('0'+n).slice(-2);
 const number = n => Number.isFinite(n) ? String(n) : '—';
 const grouped = n => number(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+function clock(ts) {
+    const d = new Date(ts);
+    return [d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join(':');
+}
 function when(ts) {
     const d = new Date(ts);
-    return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'   '+pad(d.getHours())+':'+pad(d.getMinutes());
+    return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'   '+clock(ts).slice(0,5);
 }
-function unit(value,lang,suffix) {
+function angle(value,lang) {
     if (!Number.isFinite(value)) return '—';
-    return (lang === 'en' ? String(value) : String(value).replace('.',','))+suffix;
+    return (lang === 'en' ? String(value) : String(value).replace('.',','))+'°';
 }
-function steps(n,lang,l) {
+function faultCount(n,lang,l) {
     let form = n === 1 ? 1 : 5;
     if (lang !== 'en' && (n%100 < 11 || n%100 > 14)) {
         if (n%10 === 1) form = 1;
         if (n%10 >= 2 && n%10 <= 4) form = 2;
     }
-    return grouped(n)+' '+l('step'+form);
+    return n+' '+l('fault'+form);
 }
 function text(cv,s,x,y,size,color,width,align,bold) {
     const opts = {literal:true, font:bold?'bold':'label', align:align || 'left'};
-    const w = cv.textWidth(s,size,opts);
-    if (w > width) size = Math.floor(size*width/w);
     while (size > 1 && cv.textWidth(s,size,opts) > width) size--;
     cv.text(s,x,y,size,color,opts);
 }
-function row(cv,y) { cv.fillRect(44,y,1512,2,LINE); }
-function heading(cv,title,context) {
-    cv.fillRect(44,23,7,39,ORANGE);
-    text(cv,title,71,58,43,WHITE,830);
-    if (context) text(cv,context,1556,55,32,SILVER,640,'right');
-    row(cv,83);
+function row(cv,y) { cv.fillRect(LEFT,y,WIDTH,2,LINE); }
+function heading(cv,title,context,color) {
+    const compact = cv.h === 310, line = compact ? 70 : 96;
+    text(cv,title,LEFT,compact?53:68,compact?40:46,WHITE,830);
+    if (context) text(cv,context,RIGHT,compact?50:63,32,color || SILVER,610,'right');
+    row(cv,line);
+    cv.fillRect(LEFT,line-2,82,5,ORANGE);
 }
-function footer(cv,s,alert) {
-    row(cv,436);
-    text(cv,s,44,489,31,alert ? AMBER : SILVER,1512);
+function footer(cv,s,color,width=WIDTH) {
+    if (cv.h === 310) return;
+    row(cv,416);
+    text(cv,s,LEFT,474,33,color || SILVER,width);
 }
 function reason(problem,l) {
     const title = l(problem.reason);
@@ -54,265 +59,332 @@ function reason(problem,l) {
     return title;
 }
 
-function status(cv,m,k,x,l,tr) {
-    const r = m.result, top = k === 'upper', item = r[k];
-    const width = r.scope === 'both' ? 485 : 790;
-    const id = top ? '4AD2' : '4AD3';
-    const output = r.outputs[top ? 0 : 1];
-    let title = l(k), value = null, note = '', color = WHITE, noteColor = SILVER;
-    if (top && item.state !== 'unknown') {
-        value = l(item.state);
-        color = item.state === 'conflict' ? AMBER : WHITE;
-        note = r.steps === null ? 'AKKS-LIN' : steps(r.steps,m.lang,l);
-    } else if (top && r.steps !== null) {
-        value = steps(r.steps,m.lang,l);
-        if (r.scope === 'upper') note = r.lin === null ? 'DME  ·  4ACD' : l(r.lin ? 'noLimit' : 'absentLin');
-        else note = r.targetSteps === null ? l('steps') : l('goal')+'   '+grouped(r.targetSteps);
-    } else if (!top && r.command) {
-        value = l(r.command);
-        note = 'PKKS';
-    } else if (output !== null) {
-        value = l('output')+'   '+grouped(output);
-        note = 'DME  ·  '+(top ? '6413' : '6414');
-    } else {
-        if (r.missing[id]) note = id+'   '+reason(r.missing[id],l);
-        else note = top ? l(r.lin ? 'noLimit' : 'absentLin') : l('absentPkks');
-        color = MUTED;
+// Column boundaries shared by headings and values. Alignment never depends on
+// the number of characters in the other cells.
+function columns(cv, starts, headings, y, rightFrom) {
+    function cells(values,baseline,size,colors) {
+        values.forEach((value,i)=>{
+            const right = i >= rightFrom;
+            const end = i+1 === starts.length ? RIGHT : starts[i+1]-36;
+            text(cv,value,right ? end : starts[i],baseline,size,colors[i] || WHITE,
+                end-starts[i],right?'right':'left');
+        });
     }
-    const faults = (r.faults || []).filter(f=>f.section===k);
-    const fault = faults.find(f=>f.active) || faults[0];
-    // With no live value, use a clearly labelled channel statistic, never a position.
-    if (value === null && r.baseline && !fault && !item.issues.length) {
-        const channel = top ? 0 : 1;
-        const share = openShare(compare(r,r.baseline)[channel]);
-        if (share !== null) {
-            title = 'AKKS '+(channel+1)+'  ·  '+l('period');
-            value = unit(share,m.lang,'%');
-            color = BLUE;
-            note = l('openSamples');
-        }
+    cells(headings,y,31,headings.map(()=>SILVER));
+    return cells;
+}
+
+// Only a direct limit signal confirms an end position. An observation
+// covers this short read, never a saved trip, actuator target or step count.
+function position(r,key,i,l) {
+    if (!r) return ['—','',MUTED];
+    const direct = r[key].state;
+    if (direct === 'conflict') return [l('unknown'),l('conflict'),AMBER];
+    const state = direct === 'unknown' ? r.observed && r.observed[i] : direct;
+    if (state === 'mixed') return [l('mixed'),l('bothSeen'),AMBER];
+    if (state !== 'open' && state !== 'closed') return [l('unknown'),l('notConfirmed'),MUTED];
+    return [l(state),direct === 'unknown' ? l('estimated') : '',state === 'open' ? GREEN : BLUE];
+}
+
+function faultSummary(r,key,active,lang,l,tr) {
+    const list = active.filter(f=>f.section===key);
+    const count = faultCount(list.length,lang,l);
+    if (r[key].issues.length) {
+        return [tr(r[key].issues.join(' · ')),list.length ? count : '',HOT];
     }
-    if (fault) {
-        note = fault.code+'   '+tr(fault.label);
-        noteColor = fault.active ? HOT : AMBER;
+    if (!r.faults) return [l('noMemory'),'',AMBER];
+    if (!list.length) return [l('clear'),'',SILVER];
+    if (list.length === 1) return [tr(list[0].label),count,HOT];
+    return [count,'',HOT];
+}
+
+function status(cv,m,r,l,tr) {
+    // Fault memory and history still retain all records. The dashboard
+    // counts only current, deduplicated DTCs, including shared faults once.
+    const active = r && r.faults ? r.faults.filter(f=>f.active) : [];
+    const system = active.filter(f=>f.section==='system');
+    const notices = [];
+    if (m.stopUnknown) notices.push([l('stopUnknown'),HOT]);
+    if (system.length) {
+        const summary = r.issues.length ? tr(r.issues[0]) : l('system');
+        const detail = system.length === 1 ? '   ·   '+tr(system[0].label) : '';
+        notices.push([summary+'   ·   '+faultCount(system.length,m.lang,l)+detail,HOT]);
+    } else if (r && r.issues.length) notices.push([tr(r.issues[0]),HOT]);
+    ['upper','lower'].forEach((key,i)=>{
+        const y = 98 + 159*i;
+        if (i) row(cv,y);
+        const [state,hint,color] = position(r,key,i,l);
+        // Stack markers identify the two sections even when their readings
+        // are identical. Keep both states on the same baseline as they change.
+        cv.fillRect(LEFT,y+57,49,17,i ? LINE : WHITE);
+        cv.fillRect(LEFT,y+83,49,17,i ? WHITE : LINE);
+        text(cv,l(i?'bottom':'top'),LEFT+79,y+95,46,WHITE,275);
+        text(cv,state,465,y+95,56,color,435,'left',true);
+        if (hint) text(cv,hint,465,y+136,29,SILVER,435);
+        if (!r) return;
+        const [info,detail,tint] = faultSummary(r,key,active,m.lang,l,tr);
+        text(cv,info,RIGHT,y+(detail ? 74 : 92),39,tint,603,'right');
+        if (detail) text(cv,detail,RIGHT,y+122,31,SILVER,603,'right');
+    });
+    if (m.state === 'busy') {
+        cv.fillRect(LEFT,415,Math.round(WIDTH*m.progress/m.total),4,ORANGE);
+        return text(cv,l('checkingPosition'),LEFT,474,33,BLUE,WIDTH);
     }
-    if (item.issues.length) {
-        note = tr(item.issues.join(' · '));
-        noteColor = HOT;
+    if (m.message && (!r || !r.issues.length)) notices.push([tr(m.message),AMBER]);
+    if (r && !m.parked && !m.moving) notices.push([l('waiting')]);
+    const line = notices[0] || (r ? [l('faultsAt')+'   '+clock((m.result || r).time)] :
+        [l(m.auto || 'ready'),m.auto==='reading'?BLUE:AMBER]);
+    if (!r || !r.faults || m.stopUnknown) return footer(cv,line[0],line[1]);
+    row(cv,416);
+    text(cv,line[0],LEFT,474,33,line[1] || SILVER,988);
+    text(cv,l('activeFaults')+'   '+active.length,RIGHT,474,35,active.length ? HOT : SILVER,448,'right');
+}
+
+function phaseText(live,l) {
+    if (['stopped','motorRunning','noRpm','ignitionOnly','noIgnition'].includes(live.phase)) return l('halted');
+    if (live.phase === 'failed') return l('testFailed');
+    if (live.phase === 'waiting') return l('waitingTest');
+    return l(live.phase);
+}
+function testStatus(m) {
+    if (!m.parked) return m.moving ? 'moving' : 'waiting';
+    return m.startBlock || (m.startReady ? 'ignitionReady' : 'noIgnition');
+}
+function repeatBlock(m) {
+    if (m.state === 'busy' || m.stopUnknown || (m.parked && m.startReady)) return null;
+    return testStatus(m);
+}
+// A native ID7 list takes the place of the graphic while a test action
+// needs focus. Update just the values that change during a run.
+function testRows(m,buttons) {
+    const l = key => label(m.lang,key);
+    if (!buttons.length) return {};
+    const rows = {};
+    buttons.forEach(b=>{ rows[b.id] = b.text; });
+    if (m.overlay === 'confirm') {
+        rows.TEST_PHASE = l(m.selection)+'   ·   '+l('motion');
+        rows.TEST_PARK = l(testStatus(m));
+        rows.TEST_CLEAR = l('hands');
+        return rows;
     }
-    text(cv,title,x,140,35,SILVER,width);
-    text(cv,value || l('noData'),x,209,55,color,width);
-    if (note && cv.textWidth(note,27,{literal:true}) > width) {
-        const separator = note.indexOf(' · ') >= 0 ? ' · ' : '   ';
-        const parts = note.split(separator);
-        if (parts.length === 1) {
-            const space = note.lastIndexOf(' ',Math.ceil(note.length/2));
-            if (space > 0) parts.splice(0,1,note.slice(0,space),note.slice(space+1));
-        }
-        text(cv,parts.shift(),x,244,27,noteColor,width);
-        text(cv,parts.join(separator),x,275,27,noteColor,width);
-    } else if (note) text(cv,note,x,262,31,noteColor,width);
+    const live = m.live, r = live && live.record;
+    if (live && live.phase==='stopUnknown') {
+        rows.TEST_PHASE = l(live.kind);
+        rows.TEST_VALUES = l('stopUnconfirmed');
+        rows.TEST_RECENT = l('hands');
+        return rows;
+    }
+    rows.TEST_PHASE = live ? l(live.kind)+'   ·   '+phaseText(live,l) : l('checkingPosition');
+    rows.TEST_VALUES = live && live.problem ? reason(live.problem,l) : l('target')+'   —      '+l('angle')+'   —';
+    rows.TEST_RECENT = l('hands');
+    if (r) {
+        rows.TEST_VALUES = l('target')+'  '+angle(r.target,m.lang)+'    '+l('angle')+'  '+angle(r.angle,m.lang)
+            +'    '+clock(live.time);
+        rows.TEST_RECENT = l('recent')+'  '+live.changes.map(entry=>
+            clock(entry.time).slice(3)+' '+angle(entry.target,m.lang)).join('   ');
+    }
+    const block = repeatBlock(m);
+    if (block) rows.TEST_RECENT = l(block);
+    return rows;
+}
+function phaseFooter(cv,live,l) {
+    const phase = phaseText(live,l);
+    const extra = live.problem && live.phase !== 'stopUnknown' ? '   ·   '+reason(live.problem,l) : '';
+    const color = live.phase === 'passed' ? GREEN : live.phase === 'stopped' ? SILVER :
+        ['stopUnknown','failed'].indexOf(live.phase)>=0 ? HOT : AMBER;
+    footer(cv,phase+extra,color,1080);
+}
+function testRun(cv,m,l) {
+    const live = m.live, r = live.record;
+    if (!r) {
+        const color = live.phase === 'stopUnknown' ? HOT : m.state === 'busy' ? WHITE : AMBER;
+        text(cv,phaseText(live,l),LEFT,246,52,color,WIDTH);
+        if (live.problem) text(cv,reason(live.problem,l),LEFT,322,37,SILVER,WIDTH);
+        footer(cv,l('hands'),null,1080);
+        return;
+    }
+    const xs = [LEFT,584,1104];
+    const currentValues = columns(cv,xs,[l('target'),l('angle'),l('time')],160,2);
+    currentValues([angle(r.target,m.lang),angle(r.angle,m.lang),clock(live.time)],235,49,[BLUE,WHITE,SILVER]);
+    row(cv,278);
+    text(cv,l('recent'),LEFT,333,31,SILVER,WIDTH);
+    live.changes.forEach((entry,i)=>{
+        const x = xs[i];
+        text(cv,clock(entry.time)+'    '+angle(entry.target,m.lang),
+            x,387,34, i ? SILVER : WHITE,432);
+    });
+    if (['running','waiting','starting','checking'].indexOf(live.phase)>=0) footer(cv,l('hands'),null,1080);
+    else phaseFooter(cv,live,l);
 }
 
 function summary(cv,m,l,tr) {
-    const r = m.result, busy = m.state === 'busy', failed = m.state === 'error';
-    if (!r) {
-        fascia(cv,1152,256,1.56,busy ? m.scope : 'both');
-        const failure = failed && m.failure;
-        const title = failure ? 'dataError' : failed ? 'stopped' : busy ? 'wait' : 'ready';
-        text(cv,l(title),44,223,60,failed ? AMBER : WHITE,718);
-        if (busy) {
-            text(cv,m.progress+' / '+m.total,44,302,47,WHITE,690);
-            cv.fillRect(44,345,655,8,LINE);
-            cv.fillRect(44,345,655*m.progress/m.total,8,ORANGE);
-        } else if (failure) {
-            const detail = failure.problem ? reason(failure.problem,l) : failure.index || 'DME';
-            text(cv,failure.field+'   ·   '+detail,44,300,38,SILVER,700);
-        } else {
-            text(cv,l(failed ? 'retry' : 'parked'),44,300,34,SILVER,700);
-        }
-        footer(cv,failed || busy ? tr(m.message) : l(m.languageFailed?'failed':'readOnly'),failed || m.languageFailed);
+    if (m.live) return testRun(cv,m,l);
+    if (!m.auto && m.state === 'error' && !m.result) {
+        text(cv,l(m.failure?'dataError':'stopped'),LEFT,232,54,AMBER,WIDTH);
+        const f = m.failure;
+        const detail = f ? f.field+'   ·   '+(f.problem ? reason(f.problem,l) : f.index || 'DME') : l('retry');
+        text(cv,detail,LEFT,308,38,SILVER,WIDTH);
+        footer(cv,tr(m.message),AMBER);
         return;
     }
-    if (r.scope === 'both') {
-        fascia(cv,800,193,1,r.scope);
-        status(cv,m,'upper',44,l,tr);
-        status(cv,m,'lower',1071,l,tr);
-    } else {
-        fascia(cv,1190,193,1.18,r.scope);
-        status(cv,m,r.scope,44,l,tr);
-    }
-    row(cv,292);
-    const metrics = [];
-    if (r.scope === 'both') {
-        metrics.push([l('angle'),unit(r.angle,m.lang,'°')], [l('target'),unit(r.target,m.lang,'°')]);
-    } else if (r.scope === 'upper') {
-        metrics.push([l('targetSteps'),grouped(r.targetSteps)]);
-        if (r.steps !== null || r.upper.state !== 'unknown') metrics.push([l('output'),grouped(r.outputs[0])]);
-    } else if (r.command) {
-        metrics.push([l('output'),grouped(r.outputs[1])]);
-    }
-    metrics.push([l('errors'),number(r.faults && r.faults.length),!r.faults || r.faults.length],
-        [l('replies'),r.count+' / '+r.max,r.count < r.max]);
-    const width = 1540/metrics.length;
-    metrics.forEach((p,i)=>{
-        const x = 44+i*width;
-        if (i) cv.fillRect(x-30,317,2,91,LINE);
-        text(cv,p[0],x,343,32,SILVER,width-46);
-        text(cv,p[1],x,406,53,p[2] ? AMBER : WHITE,width-46,'left',true);
-    });
-    const notices = [];
-    if (m.message) notices.push(tr(m.message));
-    if (m.languageFailed) notices.push(l('failed'));
-    const missed = Object.keys(r.missing).sort();
-    if (!notices.length && missed.length) {
-        const first = missed[0];
-        const summary = missed.length === 1 ? first+'   '+reason(r.missing[first],l) :
-            l('missing')+'   '+(missed.length <= 5 ? missed.join(', ') : missed.length);
-        notices.push(summary+'    ·    '+l('rawHelp'));
-    }
-    if (notices.length) footer(cv,notices.join('   ·   '),true);
-    else footer(cv,l(!r.faults.length ? 'noFaults' : 'codesHint'),r.faults.length > 0);
+    status(cv,m,m.sample || m.result,l,tr);
 }
-
-function drives(cv,r,l) {
+function drives(cv,r,l,lang,snapshot) {
     const pair = (key,n) => [l(key),grouped(n)];
-    const version = r.version ? 'HW '+r.version.hardware+'   SW '+r.version.software : '—';
-    const rows = [];
-    if (r.scope !== 'lower') {
-        rows.push([pair('steps',r.steps),pair('targetSteps',r.targetSteps)]);
-        const status = r.lin === null ? '—' : l(!r.lin ? 'absentLin' : r.upper.state === 'unknown' ? 'noLimit' : r.upper.state);
-        rows.push([[l('version'),version],[l('upper'),status]]);
-        const code = r.scope === 'both' ? ['KKSLKS  ·  59F9',r.raw['59F9'] || '—'] :
-            ['AKKS  ·  4AD1',r.raw['4AD1'] || '—'];
-        rows.push([code,[l('output')+'  ·  1',grouped(r.outputs[0])]]);
-    }
-    if (r.scope !== 'upper') {
-        const request = r.command ? l(r.command === 'requestOpen' ? 'cmdOpen' : 'cmdClose') :
-            r.pkks === false ? l('absentPkks') : '—';
-        rows.push([[l('command'),request],[l('output')+'  ·  2',grouped(r.outputs[1])]]);
-    }
+    const version = snapshot.version ? 'HW '+snapshot.version.hardware+'   SW '+snapshot.version.software : '—';
+    const lin = r.lin === null ? '—' : l(!r.lin ? 'absentLin' : r.upper.state === 'unknown' ? 'noLimit' : r.upper.state);
+    const pkks = r.command ? l(r.command === 'requestOpen' ? 'cmdOpen' : 'cmdClose') : '—';
+    const rows = [
+        [[l('angle'),angle(r.angle,lang)],[l('target'),angle(r.target,lang)]],
+        [pair('steps',r.steps),pair('targetSteps',r.targetSteps)],
+        [[l('upperLimit'),lin],[l('command'),pkks]],
+        [pair('upperSignal',r.outputs[0]),pair('lowerSignal',r.outputs[1])],
+    ];
     rows.forEach((cells,i)=>{
-        const y = Math.round(85+(i+0.5)*350/rows.length);
-        if (i) row(cv,Math.round(85+i*350/rows.length));
+        const y = 151+79*i;
+        if (i) row(cv,y-53);
         cells.forEach((cell,j)=>{
-            const x = 44+788*j;
-            text(cv,cell[0],x,y+12,32,SILVER,345);
-            text(cv,cell[1],x+724,y+13,39,WHITE,367,'right');
+            const x = LEFT+764*j;
+            text(cv,cell[0],x,y,32,SILVER,345);
+            text(cv,cell[1],x+708,y,38,WHITE,345,'right');
         });
     });
-    footer(cv,l('driveHint'));
+    footer(cv,l('version')+'    '+version+'         KKSLKS   '+(snapshot.raw['59F9'] || '—'));
 }
 function counts(cv,r,l,lang) {
-    const since = r.baseline ? l('since')+' '+when(r.baseline.time) : l('first');
-    text(cv,since,44,143,34,WHITE,1512);
-    const xs = [44,451,693,982,1261,1556];
-    const widths = [180,214,220,265,260,271];
-    ['channel','opened','closedCount','share','allOpened','allClosed'].forEach((key,i)=>{
-        text(cv,l(key),xs[i],207,31,SILVER,widths[i],i?'right':'left');
+    const cells = columns(cv,[LEFT,398,756,1114],
+        [l('zone'),l('opened'),l('closedCount'),l('share')],154,1);
+    const changes = compare(r,r.baseline);
+    changes.forEach((d,i)=>{
+        if (i) row(cv,291);
+        cells([l(i?'bottom':'top'),grouped(d.open),grouped(d.closed),openShareText(d,lang)],
+            244+i*124,48,[WHITE,WHITE,WHITE,BLUE]);
     });
-    const sum = xs => xs.every(x=>Number.isInteger(x) && x<0xFFFFFFFF) ? xs.reduce((a,b)=>a+b,0) : null;
-    const delta = n => n===null ? '—' : '+'+grouped(n);
-    compare(r,r.baseline).forEach((d,i)=>{
-        const c = r.counters[i], share = openShare(d), y = 286+i*104;
-        row(cv,y-59);
-        const cells = ['AKKS '+(i+1),delta(d.open),delta(d.closed),unit(share,lang,'%'),grouped(sum(c.open)),grouped(sum(c.closed))];
-        cells.forEach((s,j)=>text(cv,s,xs[j],y,41,j===3 ? BLUE : WHITE,widths[j],j?'right':'left'));
-        if (share !== null) {
-            cv.fillRect(754,y+16,228,6,LINE);
-            cv.fillRect(754,y+16,228*share/100,6,BLUE);
-        }
-    });
-    footer(cv,l('channelHint'));
+    const empty = changes.every(d=>d.open === 0 && d.closed === 0);
+    footer(cv,l(!r.baseline ? 'first' : empty ? 'noSamples' : 'channelHint'));
 }
 function codes(cv,r,start,l,tr) {
     if (!r.faults || !r.faults.length) {
-        text(cv,l(r.faults?'noCodes':'noMemory'),44,255,51,WHITE,1512);
-        if (r.memoryIssue) text(cv,'19 02   ·   '+reason(r.memoryIssue,l),44,324,35,AMBER,1512);
+        text(cv,l(r.faults?'noCodes':'noMemory'),LEFT,255,51,WHITE,WIDTH);
+        if (r.memoryIssue) text(cv,'19 02   ·   '+reason(r.memoryIssue,l),LEFT,324,35,AMBER,WIDTH);
     } else {
         r.faults.slice(start,start+5).forEach((f,i)=>{
-            const y = 132+i*70;
-            text(cv,f.code,44,y,35,f.active?HOT:WHITE,183,'left',true);
+            const compact = cv.h === 310;
+            const y = compact ? 104+i*47 : 142+i*63;
+            text(cv,f.code,LEFT,y,compact?32:35,f.active?HOT:WHITE,158,'left',true);
             text(cv,l(f.section),248,y,31,SILVER,294);
-            text(cv,tr(f.label),568,y,32,WHITE,614);
-            text(cv,tr(f.status),1556,y,30,f.active?HOT:SILVER,355,'right');
-            if (i<4) row(cv,y+22);
+            text(cv,tr(f.label),568,y,32,WHITE,588);
+            text(cv,tr(f.status),RIGHT,y,30,f.active?HOT:SILVER,350,'right');
+            if (i<4) row(cv,y+(compact?10:19));
         });
     }
-    footer(cv,l('codesHint'));
+    if (!r.faults || !r.faults.length) return footer(cv,l('codesHint'));
+    const active = r.faults.filter(f=>f.active).length;
+    footer(cv,active === r.faults.length ? l('activeFaults')+'   '+active :
+        l('totalCount')+'   '+r.faults.length+'      ·      '+l('activeCount')+'   '+active,null,946);
 }
 function raw(cv,r,l) {
     const keys = Object.keys(r.raw).filter(d=>d!=='F150').concat(Object.keys(r.missing)).sort();
-    const columns = Math.ceil(keys.length/6);
-    const lines = Math.ceil(keys.length/columns);
     keys.forEach((d,i)=>{
-        const x = 44+Math.floor(i/lines)*(1544/columns);
-        const y = Math.round(97+(i%lines+0.5)*348/lines);
-        const problem = r.missing[d], dense = columns === 4;
-        text(cv,d,x,y,dense?31:38,problem?AMBER:MUTED,105);
-        text(cv,problem ? reason(problem,l) : r.raw[d],x+(dense?114:210),y,
-            dense?34:41,problem?AMBER:WHITE,dense?246:500);
+        const x = LEFT+Math.floor(i/6)*376, y = 140+(i%6)*51;
+        const problem = r.missing[d];
+        text(cv,d,x,y,30,problem?AMBER:MUTED,93);
+        text(cv,problem ? reason(problem,l) : r.raw[d],x+108,y,32,problem?AMBER:WHITE,236);
     });
-    footer(cv,l('rawHint')+'    ·    '+l('replies')+'   '+r.count+' / '+r.max,r.count<r.max);
+    footer(cv,l('rawHint')+'    ·    '+l('replies')+'   '+r.count+' / '+r.max,r.count<r.max?AMBER:SILVER);
 }
 function journal(cv,m,start,l) {
     if (!m.rows.length) {
-        text(cv,l('empty'),44,223,46,WHITE,1512);
-        text(cv,l('logEmpty'),44,291,34,SILVER,1512);
+        text(cv,l('empty'),LEFT,223,46,WHITE,WIDTH);
+        text(cv,l('logEmpty'),LEFT,291,34,SILVER,WIDTH);
         return;
     }
-    const xs = [44,536,784,1166,1556], widths = [265,185,208,358,366];
-    [l('date'),l('angle'),l('errors'),'AKKS 1','AKKS 2'].forEach((s,i)=>{
-        text(cv,s,xs[i],139,30,SILVER,widths[i],i?'right':'left');
-    });
+    const compact = cv.h === 310;
+    const cells = columns(cv,[LEFT,365,605,808,1189],[l('date'),l('angle'),l('errors'),l('top'),l('bottom')],compact?103:142,1);
     m.rows.slice(start,start+4).forEach((entry,i)=>{
         const delta = compare(entry,m.rows[start+i+1]);
-        const pair = c => number(c.open)+' / '+number(c.closed);
-        row(cv,156+i*70);
-        const cells = [when(entry.time),unit(entry.angle,m.lang,'°'),number(entry.faults),pair(delta[0]),pair(delta[1])];
-        cells.forEach((s,j)=>text(cv,s,xs[j],203+i*70,36,WHITE,widths[j],j?'right':'left'));
+        const pair = c => c.open === null && c.closed === null ? '—' : number(c.open)+' / '+number(c.closed);
+        row(cv,compact?112+i*48:160+i*64);
+        cells([when(entry.time),angle(entry.angle,m.lang),number(entry.faults),pair(delta[0]),pair(delta[1])],
+            compact?147+i*48:204+i*64,compact?31:36,[WHITE]);
     });
-    footer(cv,l('logHint'));
+    footer(cv,l('logHint'),null,946);
 }
 function draw(cv,m) {
     const lang = m.lang || 'ru';
     const l = key => label(lang,key);
     const tr = value => translate(lang,value);
     const page = current(m), key = section(page), r = m.result;
-    const titles = {errors:'faultTitle',counts:'count',older:'log',help:'guide'};
-    let context = r ? when(r.time) : l('read');
-    if (key === 'language') context = '';
+    const titles = {errors:'faultTitle',older:'log'};
+    let title = l(titles[key] || key), context = r ? when(r.time) : '', color = SILVER;
+    if (key === 'test') context = '';
+    if (key === 'confirm') {
+        title = l(m.selection);
+        context = l('test');
+    }
     if (key === 'log' || key === 'older') context = m.rows.length>4 ? (key==='log'?'1 / 2':'2 / 2') : '';
     if (key === 'errors' && r.faults && r.faults.length>5) {
         context = (Number(page.slice(6))/5+1)+' / '+Math.ceil(r.faults.length/5);
     }
-    if (key==='raw') context = 'DME8FF_R    ·    F150   '+r.index;
+    if (key === 'counts' && r.baseline) context = when(r.baseline.time)+'   —   '+when(r.time);
+    if (key === 'raw') context = 'DME8FF_R    ·    F150   '+r.index;
+    const statusTime = sample => l(m.moving ? 'moving' : m.parked ? 'parked' : 'updated')+'   ·   '+clock(sample.time);
+    if (key === 'drives') context = statusTime(m.sample || r);
+    if (key === 'summary') {
+        const sample = m.sample || r;
+        if (m.live) {
+            title = l('test')+'   ·   '+l(m.live.kind);
+            context = m.state === 'busy' && m.live.record ? phaseText(m.live,l) : '';
+            if (m.state === 'busy') color = BLUE;
+            const block = repeatBlock(m);
+            if (block) { context = l(block); color = AMBER; }
+        } else {
+            if (sample) {
+                context = statusTime(sample);
+                color = BLUE;
+            }
+        }
+    }
     if (m.demo) context = l('demo') + (context?'    '+context:'');
     cv.clear('#070B10');
-    cv.gradientRect(0,0,1600,520,[[0,'#1B2634'],[0.55,'#0C131C'],[1,'#04070B']]);
-    heading(cv,l(titles[key] || key),context);
-    if (r && ['drives','counts','errors','raw'].indexOf(key)>=0) {
-        const list = details(m), index = list.indexOf(page);
-        const slot = 1512/list.length;
-        cv.fillRect(44+slot*index,81,slot-6,5,ORANGE);
-    }
+    cv.gradientRect(0,0,1600,cv.h || 520,[[0,'#131E2B'],[1,'#060B12']]);
+    heading(cv,title,context,color);
     if (key==='summary') summary(cv,m,l,tr);
-    if (key==='drives') drives(cv,r,l);
+    if (key==='drives') drives(cv,m.sample || r,l,lang,r);
     if (key==='counts') counts(cv,r,l,lang);
     if (key==='errors') codes(cv,r,Number(page.slice(6)),l,tr);
     if (key==='raw') raw(cv,r,l);
     if (key==='log' || key==='older') journal(cv,m,key==='older'?4:0,l);
-    if (key==='language' || key==='help') {
-        (key==='language' ? names : [l('before'),l('after'),l('compare')]).forEach((line,i)=>{
-            const y = 168+i*112;
-            const active = key==='language' && languages[i]===lang;
-            if (active) cv.fillRect(44,y-42,6,48,ORANGE);
-            text(cv,line,79,y,40,WHITE,1270);
-            if (active) text(cv,l('current'),1556,y,31,BLUE,202,'right');
-            if (i<2) row(cv,y+33);
-        });
-        if (key==='help') footer(cv,l('readOnly'));
+    if (key==='test') {
+        text(cv,l('choose'),LEFT,232,54,WHITE,WIDTH);
+        text(cv,l('chooseNote'),LEFT,308,38,SILVER,WIDTH);
+        footer(cv,l('duration'));
+    }
+    if (key==='confirm') {
+        text(cv,l('motion'),LEFT,190,45,AMBER,WIDTH);
+        text(cv,l(testStatus(m)),LEFT,272,37,m.startReady ? GREEN : AMBER,WIDTH);
+        text(cv,l('hands'),LEFT,339,37,WHITE,WIDTH);
+        footer(cv,l('duration'),null,1080);
     }
     return cv;
 }
-module.exports = { draw };
+
+// Draw the same footer controls in the screenshots and on a touch-capable
+// renderer. The touch target is exactly the rectangle of its visual control.
+const actionBox = {w:176,h:62,y:435,gap:16,right:RIGHT};
+function drawActions(cv,items,activate,focused) {
+    const {w,h,y,gap,right} = actionBox;
+    items.forEach((item,i)=>{
+        const enabled = item.action !== 'none';
+        const x = right-w-(items.length-i-1)*(w+gap);
+        if (enabled) {
+            cv.gradientRect(x,y,w,h,[[0,'#263849'],[1,'#121F2C']]);
+            cv.fillRect(x,y+h-3,w,3,'#557087');
+            if (item.id === focused) cv.strokeRoundRect(x+4,y+4,w-8,h-8,2,3,WHITE);
+            if (activate) cv.target(x,y,w,h,()=>activate(item.id),item.id+':'+item.action);
+        } else cv.fillRect(x,y,w,h,'#111B26');
+        text(cv,item.text,x+w/2,y+h/2+10,30,enabled?WHITE:MUTED,w-24,'center');
+    });
+    return cv;
+}
+module.exports = { draw, testRows, drawActions, actionBox };

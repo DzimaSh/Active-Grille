@@ -1,4 +1,5 @@
 'use strict';
+const { compare } = require('./history');
 
 // G_MOTOR, address 12 only. See docs/technical.md for the assignment table.
 // Never match a prefix: adjacent indexes can belong to a different SGBD.
@@ -8,18 +9,20 @@ const INDEXES = [
     '0F26BC', '0F26E0', '0F26E4', '0F26E8', '0F2930',
 ];
 
-// DME8FF_R SG_FUNKTIONEN: DID, payload bytes, optional section.
-// Angles and lifecycle counters are read only for a complete check.
+// DME8FF_R SG_FUNKTIONEN: DID and payload bytes. Keep all six counters
+// per shutter together and in the same order across both polling cycles.
 const PROFILE = [
-    [0x4AD2, 1, 'upper'], [0x4AD3, 1, 'lower'], [0x4AD0, 1, 'shared'],
-    [0x4AD1, 2, 'upper'], [0x58D3, 2], [0x58D2, 2],
-    [0x4ACD, 2, 'upper'], [0x4ACC, 2, 'upper'], [0x59F9, 1],
-    [0x4AD4, 1, 'upper'], [0x6413, 2, 'upper'], [0x6414, 2, 'lower'],
+    ...Array.from({ length: 12 }, (_, i) => [0x5427 + i, 4]),
+    [0x4AD2, 1], [0x4AD3, 1], [0x4AD0, 1], [0x4AD1, 2],
+    [0x58D3, 2], [0x58D2, 2], [0x4ACD, 2], [0x4ACC, 2],
+    [0x59F9, 1], [0x4AD4, 1], [0x6413, 2], [0x6414, 2],
 ];
-for (let did = 0x5427; did <= 0x5432; did++) PROFILE.push([did, 4]);
+const MAX_READS = 1 + PROFILE.length; // F150 and each field once
 
-function fields(scope) {
-    return PROFILE.filter(p => scope === 'both' || p[2] === 'shared' || p[2] === scope);
+function fields(mode) {
+    if (mode === 'monitor') return PROFILE.filter(p => [0x4AD1,0x59F9,0x4AD4].indexOf(p[0]) < 0);
+    if (mode === 'test') return PROFILE.filter(p => p[0] === 0x6413 || p[0] === 0x6414);
+    return PROFILE;
 }
 function key(did) { return did.toString(16).toUpperCase(); }
 function byte(n) { return ('0' + key(n)).slice(-2); }
@@ -54,6 +57,22 @@ function parse(reply, did, size) {
 function counters(values, base) {
     const at = offset => values[base + offset] === undefined ? null : values[base + offset];
     return { open: [at(1), at(2), at(4)], closed: [at(0), at(3), at(5)] };
+}
+
+// Only adjacent samples from this session are passed here. Journal entries
+// do not carry the live profile check and must never establish a position.
+function comparePositions(now, prev) {
+    if (!now || !prev || !now.supported || !prev.supported || now.index !== prev.index ||
+        !Array.isArray(now.counters) || !Array.isArray(prev.counters) ||
+        INDEXES.indexOf(now.index) < 0 || !Number.isFinite(now.time) || !Number.isFinite(prev.time) ||
+        now.time < prev.time || now.time - prev.time > 6000) return [null, null];
+    // Both directions must be complete and monotonic in every speed band.
+    // A speed transition can increase more than one counter in a direction.
+    return compare(now, prev).map(({ open, closed }) => {
+        if (open === null || closed === null) return null;
+        if (open > 0) return closed > 0 ? 'mixed' : 'open';
+        return closed > 0 ? 'closed' : null;
+    });
 }
 
 function degrees(value) {
@@ -92,32 +111,34 @@ function interpret(values, raw, missing, max) {
         // Never feed these, the step count or the general code 59F9 into end stops.
         command: pkks ? (bottom & 128 ? 'requestOpen' : 'requestClose') : null,
         outputs: [value(0x6413), value(0x6414)],
-        upper, lower, issues,
+        upper, lower, issues, observed:[null, null],
         counters: [counters(values, 0x5427), counters(values, 0x542D)],
         raw, missing,
     };
 }
 
-// Missing fields remain visible for this scan. No retries or diagnostic session changes.
-async function scan(read, isCancelled, scope = 'both') {
+// One cycle supplies one sample. The controller owns the previous sample
+// and discards it whenever monitoring is interrupted.
+async function scan(read, isCancelled, mode = 'both', expectedIndex = null) {
     const values = {}, raw = {}, missing = {};
-    const plan = fields(scope);
+    const plan = fields(mode);
     function checkCancelled() {
         if (isCancelled && isCancelled()) throw new Error('cancelled');
     }
-    checkCancelled();
-    for (const [did, size] of [[0xF150, 3]].concat(plan)) {
-        let reply;
+    async function readField(did, size) {
+        checkCancelled();
         try {
-            reply = await read(did);
+            return parse(await read(did), did, size);
         } finally {
             checkCancelled();
         }
-        const parsed = parse(reply, did, size);
+    }
+    for (const [did, size] of [[0xF150, 3]].concat(plan)) {
+        const parsed = await readField(did, size);
         if (parsed.reason) missing[key(did)] = parsed;
         else raw[key(did)] = parsed.hex;
         if (did === 0xF150) {
-            if (INDEXES.indexOf(parsed.hex) < 0) break;
+            if (INDEXES.indexOf(parsed.hex) < 0 || (expectedIndex && parsed.hex !== expectedIndex)) break;
         } else if (parsed.hex) {
             values[did] = parseInt(parsed.hex, 16);
         }
@@ -141,4 +162,4 @@ async function demoRead(did) {
     return [0x62, did >> 8, did & 0xFF].concat(sample[did]);
 }
 
-module.exports = { fields, scan, demoRead, rejection };
+module.exports = { fields, scan, demoRead, rejection, parse, comparePositions, MAX_READS };
