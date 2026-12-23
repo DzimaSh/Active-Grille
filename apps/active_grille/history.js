@@ -14,14 +14,23 @@ function delta(a, b) {
     }
     return sum;
 }
+// Entries written by 0.1/0.2 could only come from the original index.
+function indexOf(entry) { return entry.index === undefined ? '0F25A2' : entry.index; }
 function compare(now, prev) {
+    if (now && prev && indexOf(now) !== indexOf(prev)) prev = null;
     return [0, 1].map(i => {
         const a = now && now.counters[i], b = prev && prev.counters[i];
         return { open: delta(a && a.open, b && b.open), closed: delta(a && a.closed, b && b.closed) };
     });
 }
+function openShare(change) {
+    if (change.open === null || change.closed === null) return null;
+    const total = change.open + change.closed;
+    return total ? Math.round(1000 * change.open / total) / 10 : null;
+}
 function good(entry) {
-    return entry && Number.isFinite(entry.time) && entry.time > 0 &&
+    return entry && typeof indexOf(entry) === 'string' && /^[A-F0-9]{6}$/.test(indexOf(entry)) &&
+        Number.isFinite(entry.time) && entry.time > 0 &&
         Array.isArray(entry.counters) && entry.counters.length === 2 &&
         entry.counters.every(c => c && ['open','closed'].every(key => Array.isArray(c[key]) &&
             c[key].length === 3 && c[key].every(n => n === null ||
@@ -39,7 +48,7 @@ function history(dir) {
         }
     } catch (_) { /* Missing or damaged local state: establish a new baseline. */ }
     function save(scan) {
-        const entry = { time:scan.time, counters:scan.counters, angle:scan.angle,
+        const entry = { index:scan.index, time:scan.time, counters:scan.counters, angle:scan.angle,
             faults:scan.faults === null ? null : scan.faults.length };
         if (!good(entry)) return false;
         const pending = [entry].concat(rows).slice(0,8);
@@ -50,6 +59,9 @@ function history(dir) {
             return true;
         } catch (_) { return false; }
     }
-    return { save, list: () => rows.slice() };
+    function previous(index) {
+        return rows.length && indexOf(rows[0]) === index ? rows[0] : null;
+    }
+    return { save, previous, list: () => rows.slice() };
 }
-module.exports = { history, compare, delta };
+module.exports = { history, compare, delta, openShare };

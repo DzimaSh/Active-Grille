@@ -3,7 +3,7 @@
 // Intentionally no generic request API. Filter at the final call boundary,
 // including any requests that a future transport update might introduce.
 const { Diag, replyTo } = require('./kit/diag');
-const DID = [0xF150, 0x4AD2, 0x4AD3, 0x4AD0, 0x4AD1, 0x58D3, 0x58D2, 0x4ACD, 0x4ACC, 0x59F9];
+const DID = [0xF150, 0x4AD2, 0x4AD3, 0x4AD0, 0x4AD1, 0x58D3, 0x58D2, 0x4ACD, 0x4ACC, 0x59F9, 0x4AD4, 0x6413, 0x6414];
 for (let n = 0x5427; n <= 0x5432; n++) DID.push(n);
 const DME = 0x12;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));

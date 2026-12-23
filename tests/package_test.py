@@ -77,8 +77,10 @@ class StorePackage(unittest.TestCase):
         self.assertEqual((item["id"], item["version"], item["kind"]), (APP, self.spec["version"], "app"))
         self.assertEqual(item["mguHmi"], ["ID7"])
         self.assertEqual(item["texts"], self.spec["texts"])
-        for language in ("be", "en"):
-            self.assertTrue(item["texts"][language]["description"])
+        # Some Store versions replace non-ASCII characters in the default listing with '?'.
+        self.assertTrue(self.spec["description"].isascii())
+        self.assertEqual(item["description"], self.spec["description"])
+        self.assertEqual(item["description"], item["texts"]["en"]["description"])
         self.assertNotIn("build", item)
         self.assertNotIn("requires", item)
         self.assertEqual(self.first, self.package.read_bytes())
@@ -96,7 +98,7 @@ class StorePackage(unittest.TestCase):
         catalog = load(self.checkout / "dist/usb/catalog.json")["components"][0]
         for language, path in (("ru", "README.md"), ("be", "docs/README.be.md"), ("en", "docs/README.en.md")):
             with self.subTest(language=language):
-                entry = catalog if language == "ru" else catalog["texts"][language]
+                entry = catalog["texts"][language]
                 readme = (ROOT / path).read_text(encoding="utf-8")
                 for requirement in ("iDrive 7", "DME8FF_R", "0F 25 A2"):
                     self.assertIn(requirement, entry["description"])
@@ -107,6 +109,7 @@ class StorePackage(unittest.TestCase):
     def test_runtime_and_licenses(self):
         package = json.loads(self.files["package.json"])
         self.assertEqual((package["name"], package["version"]), (APP, self.spec["version"]))
+        self.assertEqual(package["description"], self.spec["description"])
         self.assertEqual(package["mguHmi"], ["ID7"])
         self.assertEqual(package["mguAppStartType"], "manually")
         self.assertFalse(package.get("mguInternet"))

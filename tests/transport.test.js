@@ -18,6 +18,7 @@ const SPEED = 'de.bmw.infotainment.vehicle.Vehicle2';
 const FIELDS = [
     0xF150, 0x4AD2, 0x4AD3, 0x4AD0, 0x4AD1,
     0x58D3, 0x58D2, 0x4ACD, 0x4ACC, 0x59F9,
+    0x4AD4, 0x6413, 0x6414,
     0x5427, 0x5428, 0x5429, 0x542A, 0x542B, 0x542C,
     0x542D, 0x542E, 0x542F, 0x5430, 0x5431, 0x5432,
 ];
@@ -53,7 +54,9 @@ test('the packaged transport admits only the DME grille reads and one fault quer
         assert.equal(allowed(request(0x19, value)), value === 0x02FF);
     }
     for (let service = 0; service <= 0xFF; service++) {
-        assert.equal(allowed(request(service, 0xF150)), service === 0x22);
+        for (const field of FIELDS) {
+            assert.equal(allowed(request(service, field)), service === 0x22);
+        }
         assert.equal(allowed(request(service, 0x02FF)), service === 0x19);
     }
     assert.equal(allowed(null), false);
@@ -90,8 +93,12 @@ test('packaged app scans both rows on a parked stub and paginates without furthe
     hu.ui.text = async (id, value) => labels.push([id, value]);
     // Observe the text sent to the real software canvas without relying on PNG hashes.
     const canvas = hu.ctx.canvas;
+    const observed = new WeakSet();
     hu.ctx.canvas = (...args) => {
         const cv = canvas(...args);
+        // The display reuses the recorder. Wrap each instance only once.
+        if (observed.has(cv)) return cv;
+        observed.add(cv);
         const draw = cv.text.bind(cv);
         cv.text = (text, ...params) => {
             words.push(text);
@@ -163,8 +170,10 @@ test('packaged app scans both rows on a parked stub and paginates without furthe
     assert.ok(frames.at(-1).includes('80°'));
     for (const [id, title, content] of [
         ['BTN_PAGE','Ошибки жалюзи','138206'],
+        ['BTN_TOP','Приводы'],
         ['BTN_TOP','Счётчики','AKKS 1'],
-        ['BTN_TOP','Данные DME','DME8FF_R   /   0F25A2'],
+        ['BTN_TOP','Данные DME','0F25A2'],
+        ['BTN_TOP','Ошибки жалюзи','138206'],
         ['BTN_BOTTOM','Журнал','Дата и время'],
         ['BTN_BOTH','Язык','Беларуская'],
         ['BTN_BOTTOM','Жалюзі радыятара','Бягучы вугал'],
@@ -180,7 +189,8 @@ test('packaged app scans both rows on a parked stub and paginates without furthe
         await hu.loopFn();
         const frame = frames.at(-1);
         assert.equal(frame[0], title);
-        assert.ok(frame.includes(content), 'missing ' + content);
+        if (title === 'Данные DME') assert.ok(frame[1].includes(content), 'missing SGBD index');
+        else if (content) assert.ok(frame.includes(content), 'missing ' + content);
     }
-    assert.equal(sent.length, 23);
+    assert.equal(sent.length, 26);
 });

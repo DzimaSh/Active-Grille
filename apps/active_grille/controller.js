@@ -1,5 +1,5 @@
 'use strict';
-const { scan } = require('./diagnostics');
+const { scan, fields, rejection } = require('./diagnostics');
 const { decode } = require('./faults');
 const { history } = require('./history');
 
@@ -9,8 +9,9 @@ const SCOPES = ['upper','lower','both'];
 const idle = 'Выберите секцию на стоянке. Приложение не двигает жалюзи.';
 function pages(model) {
     const pages = ['summary'];
-    if (model.result && model.result.scope === 'both') pages.push('counts');
     if (model.result) {
+        pages.push('drives');
+        if (model.result.scope === 'both') pages.push('counts');
         const f = model.result.faults;
         for (let i=0; i < Math.max(1, f ? f.length : 0); i+=5) pages.push('errors'+i);
         pages.push('raw');
@@ -53,7 +54,8 @@ function controller(ctx, transport, changed) {
         stopped = on;
         if (on) cancel('Чтение прервано общей остановкой.');
     }
-    function fail(msg) {
+    function fail(msg, detail) {
+        model.failure = detail || null;
         model.page = 0;
         model.state = 'error';
         model.message = msg;
@@ -67,54 +69,70 @@ function controller(ctx, transport, changed) {
         cancelled = false;
         running = true;
         model.state = 'busy';
+        model.failure = null;
         model.page = 0;
         model.progress = 0;
         model.result = null;
         model.scope = scope;
-        model.total = scope === 'both' ? 23 : 4;
+        model.total = fields(scope).length + 2;
         model.message = 'Идёт чтение блока двигателя. Для отмены нажмите «Стоп».';
         until = Date.now() + LIMIT;
         const timer = setTimeout(() => cancel('Истекло время проверки. Данные не сохранены.'), LIMIT);
         changed();
+        let field = 'F150';
         try {
             const result = await scan(async did => {
                 if (!permit()) throw new Error('cancelled');
-                const row = scope==='upper' ? 0x4AD2 : 0x4AD3;
-                if (scope!=='both' && did!==0xF150 && did!==0x4AD0 && did!==row) return null;
+                field = did.toString(16).toUpperCase();
                 const reply = await link.read(did);
                 model.progress++;
                 changed();
                 return reply;
-            }, () => !permit());
+            }, () => !permit(), scope);
             if (!result.supported) {
-                return fail(result.raw.F150 ? 'Этот вариант DME не поддерживается. Опрос остановлен.' :
-                    'Нет ответа DME. Проверьте зажигание и доступность диагностики.');
+                const problem = result.missing.F150;
+                const message = result.raw.F150 ? 'Этот вариант DME не поддерживается. Опрос остановлен.' :
+                    problem.reason === 'noReply' ? 'Нет ответа DME. Проверьте зажигание и доступность диагностики.' :
+                    'Не удалось прочитать индекс DME.';
+                return fail(message, { field, index:result.raw.F150, problem });
             }
             if (!permit()) throw new Error('cancelled');
-            const records = decode(await link.readFaults());
+            field = '19 02';
+            const memory = await link.readFaults();
+            const records = decode(memory);
+            model.progress++;
             if (!permit()) throw new Error('cancelled');
             result.scope = scope;
             result.time = Date.now();
             result.faults = records && records.filter(x => scope==='both' || x.section===scope || x.section==='system');
             if (scope === 'lower') result.upper = {state:'unknown', issues:[]};
             if (scope === 'upper') result.lower = {state:'unknown', issues:[]};
-            result.max = scope === 'both' ? 21 : 2;
-            if (!result.count && !records) return fail('Профиль совпал, но данные жалюзи и ошибки недоступны.');
-            model.state = 'done';
             model.result = result;
+            if (records === null) result.memoryIssue = rejection(memory, 0x19);
+            // Keep the rejection codes browsable if the index was the only valid read.
+            if (!result.count && !records) {
+                model.state = 'error';
+                model.message = 'Профиль совпал, но данные жалюзи и ошибки недоступны.';
+                return;
+            }
+            model.state = 'done';
             const warnings = result.issues.slice();
             if (result.faults === null) warnings.push('Память ошибок недоступна');
             if (scope==='both' && result.count) {
-                result.baseline = model.rows[0] || null;
+                result.baseline = book.previous(result.index);
                 const saved = book.save(result);
                 model.rows = book.list();
                 if (!saved) warnings.push('Не удалось записать историю на диск');
             }
-            model.message = warnings.length ? warnings.join(' · ') :
-                'Данные DME не подтверждают полный ход жалюзи.';
+            model.message = warnings.join(' · ');
         } catch (e) {
-            if (!cancelled) fail(!stationary() ? 'Нет свежей скорости 0 км/ч. Чтение прервано.' :
-                'Не удалось прочитать DME. Закройте другие диагностические приложения.');
+            if (cancelled) return;
+            if (!stationary()) return fail('Нет свежей скорости 0 км/ч. Чтение прервано.');
+            if (Date.now() >= until) return fail('Истекло время проверки. Данные не сохранены.');
+            if (e && e.message === 'busy') {
+                return fail('DME занят. Повторите проверку позже.', { field, problem:{reason:'negative',code:'21'} });
+            }
+            fail('Не удалось прочитать DME. Закройте другие диагностические приложения.', { field });
         } finally {
             clearTimeout(timer);
             running = false;

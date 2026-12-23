@@ -27,11 +27,12 @@ function current(m) {
 }
 function details(m) {
     if (!m.result) return ['help'];
-    const list = pages(m).filter(p => ['counts','raw','errors'].indexOf(section(p)) >= 0);
+    const list = pages(m).filter(p => ['drives','counts','raw','errors'].indexOf(section(p)) >= 0);
     // Bring a stored fault or a missing fault response to the front.
-    if (list[0] === 'counts' && (!m.result.faults || m.result.faults.length)) {
-        const counts = list.shift();
-        list.splice(list.length-1, 0, counts);
+    if (!m.result.faults || m.result.faults.length) {
+        const first = list.indexOf('errors0');
+        const readings = list.splice(0, first);
+        list.splice(list.length-1, 0, ...readings);
     }
     return list;
 }
@@ -50,11 +51,7 @@ function bar(m, home) {
     }
     const list = details(m);
     const next = list[(list.indexOf(active)+1) % list.length];
-    const key = section(next);
-    let name = l(key === 'counts' ? 'count' : key);
-    if (key === 'errors' && m.result.faults && m.result.faults.length > 5) {
-        name += ' ' + (Number(next.slice(6))/5+1);
-    }
+    const name = l(next === 'help' ? 'help' : 'next');
     let history = button('log',l('log'));
     if (active === 'log' && m.rows.length>4) history = button('older',l('earlier'));
     if (active === 'older') history = button('log',l('later'));
@@ -89,4 +86,4 @@ function navigate(ctl, action, persist, changed) {
     }
     changed();
 }
-module.exports = { bar, current, section, navigate, readLanguage, saveLanguage };
+module.exports = { bar, details, current, section, navigate, readLanguage, saveLanguage };

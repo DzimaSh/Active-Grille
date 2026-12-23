@@ -68,16 +68,16 @@ async function exercise() {
         await sleep(100);
         speed({speedVehicleCentreOfGravity:0});
     }
-    assert.strictEqual(count,23);
+    assert.strictEqual(count,26);
     assert.strictEqual(JSON.parse(fs.readFileSync(saved,'utf8'))[0].angle,80);
-    const controls = ['BTN_PAGE','BTN_TOP','BTN_TOP','BTN_BOTTOM','BTN_PAGE'];
+    const controls = ['BTN_PAGE','BTN_TOP','BTN_TOP','BTN_TOP','BTN_BOTTOM','BTN_PAGE'];
     for (const id of controls) {
         await sleep(150);
         await hu.loopFn();
         hu.handlers[id]();
     }
-    assert.strictEqual(frames,6);
-    assert.strictEqual(count,23);
+    assert.strictEqual(frames,7);
+    assert.strictEqual(count,26);
     console.log(process.version+' / '+count+' simulated requests / '+frames+' frames / OK');
 }
 exercise().then(() => {

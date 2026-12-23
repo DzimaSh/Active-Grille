@@ -9,22 +9,27 @@
 *{box-sizing:border-box}
 body{margin:0;display:grid;place-items:center;min-height:100vh;background:#050609;color:#f6f7fb;font:16px/1.5 system-ui,sans-serif}
 main{width:min(97vw,1280px);padding:16px 0}
-h1{font-size:clamp(21px,3vw,32px);letter-spacing:-.03em;margin:0}
-header{display:flex;align-items:center;justify-content:space-between;margin:0 1.5% 1.6%}
+h1{font-size:clamp(21px,3vw,32px);letter-spacing:-.03em;margin:0 auto 0 0}
+header{display:flex;align-items:center;gap:1em;flex-wrap:wrap;margin:0 1.5% 1.6%}
 select{font:inherit;color:#f3f5fc;border:1px solid #3c4651;border-radius:4px;padding:.3em .6em;background:#141a22}
 p{color:#b4bdcb;margin:1.2em 1.5%;font-size:clamp(13px,1.4vw,16px)}
 section{border:1px solid #28303b;overflow:hidden;background:#04070b}
 img{width:100%;display:block;aspect-ratio:1600/520}
 nav{display:grid;grid-template-columns:repeat(4,1fr);gap:.5%;padding:0 2% 1%}
 button{border:none;background:linear-gradient(#161e29,#0c1119);font:inherit;font-size:clamp(12px,1.95vw,25px);padding:4% 0;color:inherit;cursor:pointer}
-button:hover,button:focus-visible,button:active{background:linear-gradient(#2d1822,#7b192a 60%,#c31e35);box-shadow:inset 0 -2px #ff786e}
+button:hover,button:focus-visible,button:active{background:linear-gradient(#45221c,#933d28 60%,#c44928);box-shadow:inset 0 -2px #ff8950}
 @media(max-width:600px){select{font-size:13px}header{margin-bottom:4%}}
 </style>
 </head>
 <body>
 <main>
 <header><h1>Active Grille</h1>
-<select aria-label="Язык / Мова / Language">
+<select id="mode" aria-label="DME">
+<option value="partial">Частичные данные</option>
+<option value="sp18">SP18</option>
+<option value="pkks">AKKS-LIN / PKKS</option>
+</select>
+<select id="lang" aria-label="Язык / Мова / Language">
 <option value="ru">Русский</option><option value="be">Беларуская</option><option value="en">English</option>
 </select></header>
 <section><img id="frame" alt="Active Grille"><nav><button></button><button></button><button></button><button></button></nav></section>
@@ -38,18 +43,21 @@ const notes = {
  en:'Offline demo. These example readings do not come from a vehicle.'
 };
 const buttons = Array.from(document.querySelectorAll('button'));
-const picker = document.querySelector('select');
+const picker = document.querySelector('#lang');
+const mode = document.querySelector('#mode');
 let current;
 function show(id) {
   current = data.screens[id];
   picker.value = current.lang;
+  mode.value = id.split('/')[0];
+  mode.options[0].textContent = {ru:'Частичные данные',be:'Няпоўныя даныя',en:'Partial data'}[current.lang];
   document.documentElement.lang = current.lang;
   document.querySelector('#frame').src = 'data:image/png;base64,'+data.images[current.image];
   document.querySelector('#info').textContent = notes[current.lang];
   buttons.forEach((b,i)=>{ b.textContent = current.labels[i]; });
 }
 buttons.forEach((b,i)=>{ b.onclick = ()=>show(current.links[i]); });
-picker.onchange = ()=>show('both/'+picker.value+'/0/summary');
+picker.onchange = mode.onchange = ()=>show(mode.value+'/both/'+picker.value+'/0/summary');
 show(data.start);
 </script>
 </body></html>

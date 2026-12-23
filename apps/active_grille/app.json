@@ -1,8 +1,8 @@
 {
   "id": "active_grille",
   "title": "Active Grille",
-  "version": "0.2.1",
-  "description": "Активные жалюзи радиатора BMW. Только чтение. Нужны iDrive 7 и профиль DME8FF_R с индексом 0F 25 A2.",
+  "version": "0.3.0",
+  "description": "Read-only BMW radiator shutter diagnostics. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2).",
   "vendor": "DzimaSh",
   "loggingId": "AGRL",
   "mguHmi": [
@@ -76,13 +76,17 @@
   "settings": [],
   "config": {},
   "texts": {
+    "ru": {
+      "title": "Active Grille",
+      "description": "Активные жалюзи радиатора BMW. Только чтение. Нужны iDrive 7 и DME8FF_R. Поддержка 19 индексов, включая 0F 25 A2."
+    },
     "en": {
       "title": "Active Grille",
-      "description": "Read-only diagnostics for BMW active grille shutters. Requires iDrive 7 and the DME8FF_R profile with index 0F 25 A2."
+      "description": "Read-only BMW radiator shutter diagnostics. Requires iDrive 7 and DME8FF_R (19 indexes incl. 0F 25 A2)."
     },
     "be": {
       "title": "Active Grille",
-      "description": "Актыўныя жалюзі радыятара BMW. Толькі чытанне. Патрэбны iDrive 7 і профіль DME8FF_R з індэксам 0F 25 A2."
+      "description": "Актыўныя жалюзі радыятара BMW. Толькі чытанне. Патрэбны iDrive 7 і DME8FF_R. Падтрымка 19 індэксаў, сярод іх 0F 25 A2."
     }
   }
 }

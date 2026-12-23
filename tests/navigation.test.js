@@ -53,7 +53,7 @@ const metrics = new Canvas(8, 8);
 function screen(m) {
     const entries = [];
     draw({
-        clear() {}, fillRect() {}, gradientRect() {},
+        clear() {}, fillRect() {}, gradientRect() {}, polyline() {}, quad() {},
         textWidth: metrics.textWidth.bind(metrics),
         text(s, x, y, size, color, options) {
             assert.equal(typeof s, 'string');
@@ -61,7 +61,7 @@ function screen(m) {
             const left = options.align === 'right' ? x - width : x;
             const right = left + width;
             const where = m.lang + ' ' + current(m) + ' ' + s;
-            assert(size >= 16 && left >= 0 && right <= 1600 && y >= size && y <= 520, where);
+            assert(size >= 24 && left >= 42 && right <= 1558 && y >= size && y <= 490, where+' size '+size);
             for (const other of entries) {
                 if (Math.abs(other.y - y) < 10) {
                     assert(right <= other.left || left >= other.right, where + ' overlaps ' + other.s);
@@ -111,7 +111,7 @@ test('all fault pages, counters, raw data and eight history rows survive a langu
     });
     for (let i = 0; i < 8; i++) await press(2, 'both');
     assert.equal(m.rows.length, 8);
-    assert.equal(calls.length, 8 * 23);
+    assert.equal(calls.length, 8 * 26);
     const sample = m.result;
     const original = calls.slice();
     for (const [i, lang] of languages.entries()) {
@@ -123,8 +123,8 @@ test('all fault pages, counters, raw data and eight history rows survive a langu
         assert.equal(m.result, sample);
         const summary = screen(m);
         assert(summary.includes(label(lang, 'conflict')));
-        assert(summary.includes(translate(lang, 'Питание привода вне нормы · Блокировка · Обледенение')));
-        assert(summary.includes(translate(lang, 'Электрическая ошибка PKKS · Блокировка PKKS')));
+        assert(summary.join(' · ').includes(translate(lang, 'Питание привода вне нормы · Блокировка · Обледенение')));
+        assert(summary.join(' · ').includes(translate(lang, 'Электрическая ошибка PKKS · Блокировка PKKS')));
         press(3, 'errors0');
         for (let page = 0; page < 3; page++) {
             const text = screen(m);
@@ -139,15 +139,20 @@ test('all fault pages, counters, raw data and eight history rows survive a langu
             press(3, 'close');
             assert.equal(current(m), 'errors' + page * 5);
             if (page < 2) {
-                assert.equal(buttons()[0].text, label(lang, 'errors') + ' ' + (page + 2));
+                assert.equal(buttons()[0].text, label(lang, 'next'));
                 press(0, 'errors' + (page + 1) * 5);
             }
         }
+        press(0, 'drives');
+        assert(screen(m).includes('HW A   SW 3'));
         press(0, 'counts');
         assert(screen(m).includes(label(lang, 'channelHint')));
         press(0, 'raw');
         const raw = screen(m);
-        for (const key of Object.keys(sample.raw)) assert(raw.includes(key));
+        for (const key of Object.keys(sample.raw)) {
+            if (key === 'F150') assert(raw.some(s => s.includes(sample.index)));
+            else assert(raw.includes(key));
+        }
         press(0, 'errors0');
         press(1, 'log');
         const separator = lang === 'en' ? '.' : ',';
@@ -173,12 +178,13 @@ test('a missing fault response is distinct from an empty list and affects page p
         const { m, press, calls } = fixture(t, { faults });
         await press(2, 'both');
         if (faults) {
-            press(3, 'counts');
+            press(3, 'drives');
+            press(0, 'counts');
             press(0, 'errors0');
         } else press(3, 'errors0');
         assert(screen(m).includes(label('ru', faults ? 'noCodes' : 'noMemory')));
         press(3, 'summary');
-        assert.equal(calls.length, 23);
+        assert.equal(calls.length, 26);
     }
 });
 
@@ -186,12 +192,18 @@ test('single-section checks skip counters and leave the other section unselected
     for (const [index, scope] of ['upper', 'lower'].entries()) {
         const { m, press, calls } = fixture(t, { faults: [0x59, 2, 255] });
         await press(index, scope);
-        assert(screen(m).includes(label('ru', 'skipped')));
-        press(3, 'errors0');
-        press(0, 'raw');
+        assert(screen(m).includes(label('ru', scope)));
+        assert(!screen(m).includes(label('ru', scope === 'upper' ? 'lower' : 'upper')));
+        press(3, 'drives');
+        screen(m);
         press(0, 'errors0');
+        press(0, 'raw');
+        const raw = screen(m);
+        assert(!raw.includes(scope === 'upper' ? '4AD3' : '4AD2'));
+        assert(!raw.includes('5427'));
+        press(0, 'drives');
         press(3, 'summary');
-        assert.equal(calls.length, 4);
+        assert.equal(calls.length, scope === 'upper' ? 9 : 5);
         assert.deepEqual(m.rows, []);
     }
 });
@@ -254,15 +266,145 @@ test('partial results retain their warning beside the failed preference on a sin
         faults: null,
     });
     await press(2, 'both');
-    assert.equal(m.result.count, 20);
+    assert.equal(m.result.count, 23);
     for (const [i, lang] of languages.entries()) {
         press(3, 'errors0');
         press(2, 'language');
         press(i, lang);
         const footer = screen(m).at(-1);
-        assert(footer.includes('20 / 21'));
+        assert(screen(m).includes('23 / 24'));
         assert(footer.includes(translate(lang, 'Память ошибок недоступна')));
         assert(footer.includes(label(lang, 'failed')));
     }
-    assert.equal(calls.length, 23);
+    assert.equal(calls.length, 26);
+});
+
+test('partial responses keep steps and zero angles, surface each skipped field and use the actual index', async t => {
+    const { m, press, calls } = fixture(t, {
+        faults: [0x59, 2, 255],
+        read: async did => {
+            if (did === 0xF150) return Buffer.from('62F1500F26E0', 'hex');
+            if (did === 0x4AD3) return [0x7F, 0x22, 0x31];
+            if (did === 0x6414) return null;
+            if (did === 0x4AD4) return [0x62, 0x4A, 0xD4, 1, 0];
+            if (did === 0x6413) return [0x62, 0x64, 0x12, 0, 0];
+            const reply = await demoRead(did);
+            if ([0x4AD2,0x58D3,0x58D2].includes(did)) reply.fill(0,3);
+            return reply;
+        },
+    });
+    await press(2,'both');
+    for (const lang of languages) {
+        m.lang = lang;
+        const summary = screen(m);
+        assert.equal(summary.filter(s => s === '0°').length,2);
+        assert(summary.includes('320 '+label(lang,'step5')));
+        assert(summary.includes('20 / 24'));
+        assert(summary.includes(label(lang,'noData')));
+        assert(!summary.includes(label(lang,'closed')));
+        press(3,'drives');
+        assert(screen(m).includes(label(lang,'absentLin')));
+        press(0,'counts');
+        assert(screen(m).includes(label(lang,'first')));
+        press(0,'errors0');
+        press(0,'raw');
+        const raw = screen(m);
+        assert(raw.some(s => s.includes('0F26E0')));
+        assert.equal(raw.filter(s=>/^[0-9A-F]{4}$/.test(s) && Object.hasOwn(m.result.missing,s)).length,4);
+        for (const [id, error] of [['4AD3','31  '+label(lang,'nrc31')],['6414',label(lang,'noReply')],
+            ['4AD4',label(lang,'length')+' 2/1'],['6413',label(lang,'invalid')]]) {
+            assert.equal(raw[raw.indexOf(id)+1],error);
+        }
+        press(3,'summary');
+    }
+    assert.equal(calls.length,26);
+});
+
+test('both channels can show interval samples without turning a command into a position', async t => {
+    let second = false;
+    const { m, press } = fixture(t, {
+        faults: [0x59, 2, 255],
+        read: async did => {
+            if ([0x4AD2,0x4AD3,0x4ACD,0x6413,0x6414].includes(did)) return null;
+            const reply = await demoRead(did);
+            if (second && [0x5427,0x5428,0x542D,0x542E].includes(did)) {
+                reply[6] += did === 0x5427 || did === 0x542E ? 2 : 1;
+            }
+            return reply;
+        },
+    });
+    await press(2,'both');
+    assert(!screen(m).includes(label('ru','openSamples')));
+    second = true;
+    await press(2,'both');
+    for (const lang of languages) {
+        m.lang=lang;
+        const summary=screen(m);
+        assert.equal(summary.filter(s=>s===label(lang,'openSamples')).length,2);
+        assert(!summary.includes(label(lang,'open')));
+        assert(!summary.includes(label(lang,'closed')));
+        press(3,'drives');
+        press(0,'counts');
+        const counts = screen(m);
+        for (const n of ['33.3%','66.7%']) {
+            const percent = lang === 'en' ? n : n.replace('.',',');
+            assert(summary.includes(percent));
+            assert(counts.includes(percent));
+        }
+        press(3,'summary');
+    }
+});
+
+test('SP18 output fallback and PKKS commands are labelled and retain a real zero', async t => {
+    for (const cmd of [null, 0x81, 0x01]) {
+        const { m, press } = fixture(t, {
+            faults: [0x59, 2, 255],
+            read: did => {
+                if (did === 0x4AD3) return cmd === null ? null : [0x62,0x4A,0xD3,cmd];
+                if (did === 0x6414) return [0x62,0x64,0x14,0,0];
+                return demoRead(did);
+            },
+        });
+        await press(1,'lower');
+        for (const lang of languages) {
+            m.lang=lang;
+            const summary=screen(m);
+            assert(summary.includes(cmd === null ? label(lang,'output')+'   0' :
+                label(lang,cmd === 0x81 ? 'requestOpen' : 'requestClose')));
+            assert(!summary.includes(label(lang,'closed')));
+            assert(!summary.includes(label(lang,'open')));
+            press(3,'drives');
+            assert(screen(m).includes('0'));
+            press(3,'summary');
+        }
+    }
+});
+
+test('index errors identify the failed read and never fall through to a vehicle profile', async t => {
+    for (const [reply, message] of [
+        [[0x7F,0x22,0x33], '33  Нет доступа'], [[0x62,0xF1,0x50,0x0F,0x24,0x2B], '0F242B']
+    ]) {
+        const { m, press, calls } = fixture(t, {read: () => reply});
+        await press(2,'both');
+        assert(screen(m).includes('F150   ·   '+message));
+        assert.deepEqual(calls,[0xF150]);
+    }
+});
+
+test('all rejected fields and a rejected fault read remain inspectable without saving a check', async t => {
+    const { m, press, calls } = fixture(t, {
+        read: did => did === 0xF150 ? demoRead(did) : [0x7F,0x22,0x22],
+        faults:[0x7F,0x19,0x33],
+    });
+    await press(2,'both');
+    assert.equal(m.state,'error');
+    assert(screen(m).includes('0 / 24'));
+    assert.equal(m.rows.length,0);
+    press(3,'errors0');
+    assert(screen(m).includes('19 02   ·   33  Нет доступа'));
+    press(0,'drives');
+    press(0,'counts');
+    press(0,'raw');
+    assert.equal(screen(m).filter(s=>s==='22  Нет условий').length,24);
+    assert.equal(calls.length,26);
 });

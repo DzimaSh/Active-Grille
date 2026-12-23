@@ -2,6 +2,8 @@
 
 // Keep the controller's original strings as keys. Each pair is [Belarusian, English].
 const messages = {
+    'Не удалось прочитать индекс DME.': ['Не ўдалося прачытаць індэкс DME.', 'Could not read the DME index.'],
+    'DME занят. Повторите проверку позже.': ['DME заняты. Паўтарыце праверку пазней.', 'DME busy. Try again later.'],
     'Выберите секцию на стоянке. Приложение не двигает жалюзи.': [
         'Прыпаркуйцеся і выберыце секцыю. Праграма не рухае жалюзі.',
         'Park and select a section. The app does not move the shutters.',
@@ -48,10 +50,6 @@ const messages = {
     ],
     'Память ошибок недоступна': ['Памяць памылак недаступная', 'Fault memory unavailable'],
     'Не удалось записать историю на диск': ['Не ўдалося захаваць гісторыю на дыску', 'Could not save history to disk'],
-    'Данные DME не подтверждают полный ход жалюзи.': [
-        'Даныя DME не пацвярджаюць поўны ход жалюзі.',
-        'DME readings cannot confirm full shutter travel.',
-    ],
     'Нет свежей скорости 0 км/ч. Чтение прервано.': [
         'Няма свежага сігналу 0 км/г. Чытанне спынена.',
         'No recent speed reading of 0 km/h. Reading stopped.',
