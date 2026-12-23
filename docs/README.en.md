@@ -4,7 +4,7 @@
 
 # Radiator shutters
 
-Active Grille 0.3.0 reads radiator shutter data from the engine control unit (DME). Check one section or both, then compare readings before and after a trip.
+Active Grille 0.3.1 reads radiator shutter data from the engine control unit (DME). Check one section or both, then compare readings before and after a trip.
 
 ![Example of a shutter check with simulated readings](summary-en.png)
 
@@ -33,7 +33,7 @@ Active Grille reads the index at the start of each check. A missing or unsupport
 3. Select **Check now → Active Grille → Install**.
 4. Open the app and select **Ещё → Язык → English**. Your choice is saved locally.
 
-For offline installation, download the [USB ZIP](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.3.0-USB.zip) and extract the `mgu-repo` folder to the root of your drive. Leave the inner `.tgz` intact. Select **Store → USB → Active Grille → Install**.
+For offline installation, download the [USB ZIP](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.3.1-USB.zip) and extract the `mgu-repo` folder to the root of your drive. Leave the inner `.tgz` intact. Select **Store → USB → Active Grille → Install**.
 
 ## First check
 
@@ -60,6 +60,6 @@ Select **Both** before a trip and again once parked. Select **More**, then press
 
 **More → History** shows the last eight summaries saved on the device.
 
-[Release notes](releases/0.3.0.md) · [Build and release](releasing.md) · [Report a problem](https://github.com/DzimaSh/Active-Grille/issues/new/choose)
+[Release notes](releases/0.3.1.md) · [Build and release](releasing.md) · [Report a problem](https://github.com/DzimaSh/Active-Grille/issues/new/choose)
 
 Independent community project. No affiliation with BMW.

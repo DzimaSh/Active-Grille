@@ -4,7 +4,7 @@
 
 # Жалюзі радыятара
 
-Active Grille 0.3.0 чытае даныя пра жалюзі радыятара з блока кіравання рухавіком (DME). Можна праверыць адну секцыю або абедзве разам і параўнаць паказанні да і пасля паездкі.
+Active Grille 0.3.1 чытае даныя пра жалюзі радыятара з блока кіравання рухавіком (DME). Можна праверыць адну секцыю або абедзве разам і параўнаць паказанні да і пасля паездкі.
 
 ![Прыклад праверкі на выдуманых даных](summary-be.png)
 
@@ -33,7 +33,7 @@ Active Grille 0.3.0 чытае даныя пра жалюзі радыятара
 3. Націсніце **Check now → Active Grille → Install**.
 4. Пасля запуску выберыце **Ещё → Язык → Беларуская**. Праграма запомніць ваш выбар.
 
-Каб усталяваць праграму з флэшкі, спампуйце [ZIP для USB](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.3.0-USB.zip) і распакуйце тэчку `mgu-repo` у корань флэшкі. Не распакоўвайце ўнутраны файл `.tgz`. Выберыце **Store → USB → Active Grille → Install**.
+Каб усталяваць праграму з флэшкі, спампуйце [ZIP для USB](https://github.com/DzimaSh/Active-Grille/raw/refs/heads/master/downloads/Active-Grille-0.3.1-USB.zip) і распакуйце тэчку `mgu-repo` у корань флэшкі. Не распакоўвайце ўнутраны файл `.tgz`. Выберыце **Store → USB → Active Grille → Install**.
 
 ## Праверка на стаянцы
 
@@ -60,4 +60,4 @@ Active Grille 0.3.0 чытае даныя пра жалюзі радыятара
 
 У раздзеле **Яшчэ → Журнал** захоўваюцца вынікі васьмі апошніх праверак на гэтай прыладзе.
 
-[Змены ў версіі](releases/0.3.0.md) · [Паведаміць пра праблему](https://github.com/DzimaSh/Active-Grille/issues/new/choose)
+[Змены ў версіі](releases/0.3.1.md) · [Паведаміць пра праблему](https://github.com/DzimaSh/Active-Grille/issues/new/choose)

@@ -77,10 +77,12 @@ class StorePackage(unittest.TestCase):
         self.assertEqual((item["id"], item["version"], item["kind"]), (APP, self.spec["version"], "app"))
         self.assertEqual(item["mguHmi"], ["ID7"])
         self.assertEqual(item["texts"], self.spec["texts"])
-        # Some Store versions replace non-ASCII characters in the default listing with '?'.
+        # Some Store versions replace non-ASCII characters with '?' in the app listing.
         self.assertTrue(self.spec["description"].isascii())
         self.assertEqual(item["description"], self.spec["description"])
-        self.assertEqual(item["description"], item["texts"]["en"]["description"])
+        for language, entry in item["texts"].items():
+            with self.subTest(language=language):
+                self.assertEqual(entry["description"], item["description"])
         self.assertNotIn("build", item)
         self.assertNotIn("requires", item)
         self.assertEqual(self.first, self.package.read_bytes())
