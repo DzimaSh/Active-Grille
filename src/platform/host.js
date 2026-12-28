@@ -4,7 +4,9 @@
 // BACK and the controller. Opening an entry never implies permanent focus.
 async function start(app, entry, createRuntime, log, exit) {
     let session, retry, opening, closed = false;
-    const active = () => app.registerActive().catch(e => log.warn('App status: ' + e.message));
+    const register = method => Promise.resolve().then(() => !closed && app[method]())
+        .catch(e => log.warn(method + ': ' + e.message));
+    const active = () => register('registerActive');
     app.on('appStatusProxyReady', active);
     app.on('shutdown', () => {
         closed = true;
@@ -22,6 +24,7 @@ async function start(app, entry, createRuntime, log, exit) {
     session = createRuntime(rhmi);
     let shown = false, focused = true, transitions = 0;
     function visible(on) {
+        if (closed) return;
         transitions++;
         if (on && !shown) focused = true;
         shown = on;
@@ -29,16 +32,16 @@ async function start(app, entry, createRuntime, log, exit) {
     }
     main.on('visible', e => visible(!!(e && e.visible)));
     main.on('focus', e => {
+        if (closed) return;
         focused = !(e && e.focus === false);
         session.show(shown && focused);
     });
     rhmi.on('applicationStackChanged', stack => {
-        const root = stack && stack.ROOT_APP;
-        const registration = root ? app.registerHmiVisible() : app.unregisterHmiVisible();
-        registration.catch(e => log.warn('HMI registration: ' + e.message));
-        visible(!!root && [].concat(root).includes(main.getId()));
+        const root = !!stack && Object.prototype.hasOwnProperty.call(stack, 'ROOT_APP');
+        register(root ? 'registerHmiVisible' : 'unregisterHmiVisible');
+        visible(root && Object.keys(stack).some(key => [].concat(stack[key]).includes(main.getId())));
     });
-    let mapped = rhmi.mapEntryState(entry, main).then(() => true, () => false);
+    let mapped = Promise.resolve().then(() => rhmi.mapEntryState(entry, main)).then(() => true, () => false);
     async function open(uuid, attempts) {
         if (closed || opening || uuid !== entry) return;
         opening = true;

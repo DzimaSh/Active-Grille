@@ -66,9 +66,10 @@ test('entry, popup, BACK and reopening drive the host lifecycle', async t => {
     main.getId = () => 1;
     const rhmi = app.rhmiApplication = new EventEmitter();
     rhmi.getByName = name => name === 'MAIN' ? main : {};
-    rhmi.mapEntryState = async () => {};
+    rhmi.mapEntryState = () => {};
     rhmi.openEntryState = async () => {};
-    app.start = app.initialized = app.registerActive = app.registerHmiVisible = app.unregisterHmiVisible = async () => {};
+    app.start = app.initialized = async () => {};
+    app.registerActive = app.registerHmiVisible = app.unregisterHmiVisible = () => {};
     await start(app, 'entry', () => ({ show: v => calls.push(v), close: () => calls.push('close') }),
         console, () => calls.push('exit'));
     app.emit('entryPointExecute', 'entry');
@@ -77,7 +78,10 @@ test('entry, popup, BACK and reopening drive the host lifecycle', async t => {
     main.emit('focus', { focus: true });
     rhmi.emit('applicationStackChanged', {});
     rhmi.emit('applicationStackChanged', { ROOT_APP: [1] });
+    rhmi.emit('applicationStackChanged', { ROOT_APP: [], OTHER: [2] });
+    rhmi.emit('applicationStackChanged', { ROOT_APP: [], MAIN: [1] });
     app.emit('shutdown');
+    main.emit('visible', { visible: true });
     t.mock.timers.tick(200);
-    assert.deepEqual(calls, [true, false, true, false, true, 'close', 'exit']);
+    assert.deepEqual(calls, [true, false, true, false, true, false, true, 'close', 'exit']);
 });
