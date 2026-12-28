@@ -1,0 +1,43 @@
+name: ID7 package and renderer
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test the read-only app and all three USB packages
+        run: npm test
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: ba9ff4ec1cdb08e773c54020e2a910d1c54278f8
+          path: build/store
+          sparse-checkout: native/mgu-render
+          persist-credentials: false
+      - name: Build the Store renderer for offscreen checks only
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libwayland-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri zlib1g-dev python3-pil
+          make -C build/store/native/mgu-render OUT=host build/host/mgu-render
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '8.7.0'
+          package-manager-cache: false
+      - name: Boot the installed entry point and compare GPU and RHMI output
+        run: |
+          node --version
+          /usr/bin/python3 -B tests/replay.py build/store/native/mgu-render/build/host/mgu-render
