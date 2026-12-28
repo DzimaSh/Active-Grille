@@ -1,0 +1,12 @@
+build/
+dist/
+node_modules/
+coverage/
+*.log
+*.pyc
+__pycache__/
+.DS_Store
+.env*
+oap-sdk/
+data/
+*.local.json
