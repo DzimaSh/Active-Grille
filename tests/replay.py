@@ -28,8 +28,9 @@ for lang in ["en", "ru", "be"]:
     # Small differences in edges and glyph filtering are expected. Check each region
     # independently so a missing row cannot hide behind an unchanged background.
     for box in [(0, 0, 1600, 86), (0, 86, 670, 448), (670, 86, 1600, 274),
-                (670, 274, 1600, 448), (0, 448, 1600, 520)]:
+                (670, 274, 1600, 448), (0, 448, 930, 520), (930, 448, 1600, 520)]:
         a, b = gpu.crop(box), fallback.crop(box)
         delta = max(ImageStat.Stat(ImageChops.difference(a, b)).mean)
-        assert delta < 8 and a.convert("L").getextrema()[1] > 170, (lang, box, delta)
-        print(lang, box, "mean channel error", round(delta, 2))
+        bright = [sum(region.convert("L").histogram()[171:]) for region in (a, b)]
+        assert delta < 8 and min(bright) > 200, (lang, box, delta, bright)
+        print(lang, box, "mean channel error", round(delta, 2), "bright pixels", bright)

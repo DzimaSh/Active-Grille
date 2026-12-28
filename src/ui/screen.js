@@ -2,8 +2,8 @@
 const { Recorder } = require('../vendor/record');
 const { grille } = require('./grille');
 
-const white = '#f1f6fc', light = '#bfcede', muted = '#94a8bc', line = '#2c4054';
-const amber = '#ffbb5c', hot = '#ff806e', blue = '#62bcff', green = '#54e2ca';
+const white = '#f1f6fc', light = '#bfcede', muted = '#a0b6ca', line = '#2c4054';
+const amber = '#ffbb5c', hot = '#ff9985', blue = '#62bcff', green = '#54e2ca';
 const { translate } = require('./translate');
 const colors = { open: green, closed: blue, mixed: amber, conflict: hot, unknown: muted };
 
