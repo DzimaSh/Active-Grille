@@ -1,48 +1,47 @@
-# Как Store рисует экран на ID7
+# How MGU Store builds an iDrive 7 screen
 
-[Задача прототипа №2](https://github.com/DzimaSh/Active-Grille/issues/2) · [План](plan.md)
+[Prototype issue #2](https://github.com/DzimaSh/Active-Grille/issues/2) · [Roadmap](plan.md)
 
-Разбор исходников [robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store/tree/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store)
-на ревизии `ba9ff4ec1cdb08e773c54020e2a910d1c54278f8`. Поведение на нашей MGU ещё предстоит проверить.
+Source review of [robertnisipeanu/mgu-store](https://github.com/robertnisipeanu/mgu-store/tree/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store)
+at `ba9ff4ec1cdb08e773c54020e2a910d1c54278f8`. The following decisions still need vehicle validation.
 
-## Путь от данных до кадра
+## From data to a frame
 
-| Часть Store | Что делает | Решение для Active Grille |
+| Store component | Responsibility | Active Grille decision |
 | --- | --- | --- |
-| [store_ui.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/store_ui.js#L4-L23) | Преобразует состояние обновления и выбранной страницы в значения элементов без ввода-вывода | Отдельная модель решает, что можно утверждать о положении и ошибках |
-| [store_frame.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/store_frame.js#L2-L24) | Строит кадр, список доступных целей и области прокрутки, знает их координаты | Экран получает модель и рисует обе секции. В первом прототипе целей нет |
-| [am_gpu.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/am_gpu.js) и [виджеты](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/am_store_widgets.js) | Записывают команды отрисовки | Один набор команд для MGU, программного вывода и локального просмотра |
-| [store_drawn.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/store_drawn.js#L2-L30) | Выбирает размещение, ведёт стек страниц, связывает касания, контроллер и RHMI | Платформа владеет видимостью и выводом. При потере фокуса останавливает опрос и скрывает слой |
-| [store.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/store.js) и [резервные экраны](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/README.md#L98-L124) | Обслуживают штатные виджеты при недоступности рендерера | Резервный вывод одной сводки в графическую ячейку RHMI |
+| [store_ui.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/store_ui.js#L4-L23) | Derives display values from updater and page state without I/O | A model decides which claims the current signals support |
+| [store_frame.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/store_frame.js#L2-L24) | Lays out the frame, ordered targets and scroll regions | Draw two sections from the model. The first page has no targets |
+| [am_gpu.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/am_gpu.js) and [widgets](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/am_store_widgets.js) | Record drawing operations | Share a command stream across MGU, PNG fallback and preview |
+| [store_drawn.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/store_drawn.js#L2-L30) | Handles placement, navigation, touch, controller and host states | The platform owns visibility. Hide the layer and pause reads on focus loss |
+| [store.js](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/src/store.js) and [fallback screens](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/apps/robertn_store/README.md#L98-L124) | Use native widgets when the renderer is unavailable | Show the same summary in a single RHMI graphic cell |
 
-## Что важно для управления
+## Input and display
 
-Store по-прежнему взаимодействует с RHMI. В режиме `embed` рендерер встраивается в страницу,
-в режиме `layer` располагает свою поверхность поверх области приложения. Доступные режимы
-и возможности ввода сообщает [протокол mgu-render/1](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/native/mgu-render/PROTOCOL.md#L120-L140).
-При доступной передаче управления Store обрабатывает вращение, нажатие и наклоны.
-Другой путь использует фокусируемые элементы RHMI, связанные с нарисованными целями.
-В обоих случаях активная область и видимая подсветка опираются на общий список.
+Store keeps RHMI host states. In embed mode the renderer draws inside the host
+page. In layer mode it draws over the application area. The
+[mgu-render/1 handshake](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/native/mgu-render/PROTOCOL.md#L120-L140)
+reports available modes and input capabilities. When the controller is available,
+Store handles rotation, press and tilt. It can also map focusable RHMI proxies
+to its own visible items. Touch and the focus ring use the same target list.
 
-Для сводки достаточно режима `layer` в области изображения ID7 и программного вывода PNG.
-Системные BACK, HOME и предупреждения остаются у iDrive. Не запрашиваем захват ввода,
-не создаём `Bar` и не рисуем псевдокнопки. Перед добавлением второй страницы проверим
-доступность `embed`, реальный размер рабочей области и события фокуса конкретной MGU.
-Дальше один идентификатор действия должен использоваться и при касании, и при нажатии шайбы.
+The first summary needs only a layer over the ID7 image area and a PNG fallback.
+Leave BACK, HOME and warnings to iDrive. Do not grab the controller, claim taps
+or create a native button bar. Before adding a second page, verify embed support,
+actual screen geometry and focus events on the target head unit. Use one action
+ID for touch and controller input.
 
-## Установка
+## Distribution
 
-[Формат каталога Store](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/docs/PUBLISHING.md#L136-L166) требует числовую версию
-`x.y.z`, совпадающую с версией внутри пакета. Для прототипа выбран отдельный ID
-`grille_status` и версия `0.1.0`. Установка не должна подменять другое приложение.
-Архив содержит каталог USB с относительными путями, хешами и размером пакета.
-Код Store, его графика и SDK BMW в поставку не входят.
+The [Store catalog format](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/docs/PUBLISHING.md#L136-L166) requires a numeric
+`x.y.z` version matching the package. Use `grille_status` version `0.1.0` for the
+prototype to avoid replacing an existing installation. Ship a relative USB
+catalog with file sizes and hashes. Exclude Store code, Store artwork and BMW SDK files.
 
-## Как проверить вывод
+## Display checks
 
-1. Сравнить статичную сводку и те же данные на программном и аппаратном выводе.
-2. Убедиться, что не видно ленты, дубликатов, обрезанных подписей или старого кадра.
-3. Открыть системное окно. Оно должно остаться поверх приложения. После закрытия
-   приложение должно заново подтвердить профиль и обновить данные.
-4. Выйти через BACK, открыть снова. Проверить остановку опроса и отсутствие
-   параллельных циклов после возврата. Повторить без доступного рендерера на стенде.
+1. Compare a static reference frame with GPU and software output for the same data.
+2. Check cropping, duplicate labels, stale frames and the absence of a native bar.
+3. Open a system dialog. It must take precedence. On return, verify a fresh
+   profile check and updated values.
+4. Exit with BACK and reopen. Check that polling stops and only one sequence
+   runs after reopening. Repeat on a bench without a renderer.

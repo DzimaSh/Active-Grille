@@ -1,61 +1,59 @@
-# План Active Grille
+# Active Grille roadmap
 
-[Задача №2](https://github.com/DzimaSh/Active-Grille/issues/2) · [Исследование Store](store.md)
+[Issue #2](https://github.com/DzimaSh/Active-Grille/issues/2) · [Store research](store.md)
 
-Цель первого запуска — понять, что сейчас известно о каждой секции жалюзи и есть ли
-активные ошибки. Автомобиль с MGU iDrive 7. Первый проверяемый профиль — DME8FF_R.
-Работа идёт по одному экрану. После каждого этапа собираем пакет и фиксируем отдельно
-результаты стенда и автомобиля.
+On launch, a driver should be able to tell what is known about both shutters and
+whether there are active faults. Target BMW MGU iDrive 7 with the DME8FF_R
+profile first. Deliver one screen at a time with an installable package.
+Record bench and vehicle results separately.
 
-## 1. Состояние жалюзи · текущий прототип
+## 1. Shutter status · current prototype
 
-Единственный экран открывается сразу. Слева схема решётки, справа две строки состояния.
-Рядом с каждой секцией видны источник показания и активные ошибки. Общие ошибки
-относятся ко всей системе и не дублируются в секциях.
+Open the summary immediately. A grille diagram on the left identifies the two
+sections. Each row on the right includes position, evidence and active faults.
+Count system faults once. There are no interactive controls on this screen.
 
-| Ситуация | Что показывает экран |
+| Evidence | Display |
 | --- | --- |
-| Один подтверждённый упор верхнего привода | Открыты или закрыты, источник — концевик |
-| У обоих упоров активный сигнал | Конфликт, без выбора одного из положений |
-| Счётчики за свежий интервал росли только в одном направлении | Положение с явной пометкой оценки |
-| Росли обе группы | Положение менялось, конечное неизвестно |
-| Есть только команда нижней секции | Положение неизвестно, команда подписана отдельно |
-| Пропуски, тайм-аут, устаревшие данные | Причина вместо достоверного положения. Исправный канал продолжает работать |
-| Память ошибок недоступна | Число ошибок неизвестно. Успешный пустой ответ даёт ноль |
-| Профиль не поддерживается | Фактический индекс, без дальнейшего чтения специфичных полей |
+| One valid upper travel limit | Open or closed, confirmed by a limit switch |
+| Both limits active | Conflict, with no inferred position |
+| Only one direction increased in recent complete counter samples | Explicitly labeled estimate over the interval |
+| Both directions increased | Position changed, final position unknown |
+| Lower command only | Unknown position with a separate command label |
+| Missing, timed out or stale readings | Explain the missing evidence and keep the healthy channel visible |
+| Fault memory unavailable | Unknown count. A successful empty response gives zero |
+| Unsupported profile | Actual index. Stop before any profile-specific request |
 
-Источники для сверки — [таблица индексов Live Data](https://github.com/cauliflowermossgrape/idrive7-apps/blob/main/apps/live_data/builtin/sgbd_index.json),
-[описание полей DME](https://github.com/emdzej/ediabasx-docs-sgbd/blob/main/docs/sgbd/dme8ff_r.md#L31631)
-и [признаки AKKS и PKKS](https://github.com/emdzej/ediabasx-docs-sgbd/blob/main/docs/sgbd/dme8ff_r.md#L3015-L3026).
-Присутствие поля в описании не гарантирует, что конкретный автомобиль его отдаёт.
+Check the [Live Data index map](https://github.com/cauliflowermossgrape/idrive7-apps/blob/main/apps/live_data/builtin/sgbd_index.json),
+[DME field catalog](https://github.com/emdzej/ediabasx-docs-sgbd/blob/main/docs/sgbd/dme8ff_r.md#L31631)
+and [AKKS and PKKS bits](https://github.com/emdzej/ediabasx-docs-sgbd/blob/main/docs/sgbd/dme8ff_r.md#L3015-L3026).
+A catalog entry alone cannot establish that a specific car supplies the value.
 
-### Проверка перед следующим этапом
+### Vehicle acceptance
 
-- [ ] Установить прототип отдельно через Store. Открыть на стоящем автомобиле.
-- [ ] Записать версию MGU, режим вывода, индекс, доступность полей и длительность
-      обновления. Не прикладывать VIN и исходные логи.
-- [ ] Сверить верхнюю и нижнюю секции с независимым наблюдением без запуска приводов.
-      Если подтверждения нет, записать «не проверено». Проверить счётчики при разных задержках.
-- [ ] Сопоставить число активных кодов с независимым чтением памяти DME.
-      Диагностические приложения открывать последовательно.
-- [ ] Пройти [проверку отображения и возврата](store.md#как-проверить-вывод).
-- [ ] Зафиксировать результаты в задаче и принять решение о переходе к экрану 2.
+- [ ] Install the separate prototype via Store. Open it while parked.
+- [ ] Record MGU version, rendering mode, DME index, field availability and
+      update times. Exclude VINs and raw logs.
+- [ ] Compare both sections against independent observations without commanding
+      movement. Mark unverifiable cases as such. Check the effect of response delays.
+- [ ] Compare fault counts with an independent DME read. Run diagnostic apps one at a time.
+- [ ] Complete the [display checks](store.md#display-checks) including BACK and reopening.
+- [ ] Record results in the issue and review readiness for screen 2.
 
-## 2. Подробное состояние и расшифровка ошибок · после проверки сводки
+## 2. Fault explanations and detailed state · after vehicle validation
 
-Переход из выбранной секции или общей сводки ошибок. Показать шестизначный код,
-описание, принадлежность, статус и время чтения. Отдельно отображать активные
-и сохранённые коды. Показать доступные углы, шаги, команды, счётчики и причины
-отказа с идентификатором поля. Не назначать общей величине конкретную секцию
-без подтверждения. Экран доступен и без связи. BACK возвращает прежний фокус.
-Критерий готовности — одинаковая навигация касанием и шайбой на MGU, без потери
-позиции при обновлении. Очистка ошибок не входит в объём.
+Open the selected section or system faults. Show the six-digit code, explanation,
+affected section, active or stored status and read time. Include available angles,
+steps, commands, counters and per-field failures with identifiers. Keep values
+whose section is unverified at system level. The page remains available offline.
+BACK restores focus. Test touch and controller operation during live updates.
+Fault clearing is out of scope.
 
-## 3. Проверка приводов · отдельный этап
+## 3. Actuator tests · separate safety review
 
-Выбор одного привода, проверка совместимости и свежих сигналов неподвижности,
-зажигания и остановленного двигателя. Отдельное подтверждение с предупреждением.
-До реализации согласовать поведение при потере связи или фокуса, движении,
-тайм-ауте и неподтверждённой остановке. Запуск запрещён при любом сомнении.
-Нужны стендовые проверки отмены и поздних событий, затем отдельная проверка
-на автомобиле. Сводка и экран подробностей не должны инициировать движение.
+Select one drive. Check compatibility, fresh stationary speed, ignition and
+engine-off evidence. Require an explicit confirmation with a warning. Before
+implementation, define cancellation on loss of communication or focus, motion,
+timeout and unconfirmed stop. Block starts when any prerequisite is unknown.
+Bench-test cancellation and late events before any vehicle test. The status
+and details pages must never initiate movement.

@@ -1,65 +1,68 @@
-# Active Grille для BMW iDrive 7
+# Active Grille for BMW iDrive 7
 
-## Цель текущего этапа
+## Working language
 
-Первый прототип показывает состояние верхних и нижних жалюзи и активные ошибки.
-Экран должен оставаться полезным при отказе одного источника. Пока есть только
-одна страница, не добавляй меню, пустые вкладки и кнопки будущих разделов.
-Расшифровка ошибок и запуск тестов относятся к следующим этапам.
+- Use English for all development. This includes file names, code, identifiers,
+  comments, logs, test names, fixtures, documentation, README, commit messages,
+  GitHub issues, pull requests, descriptions, release notes and agent instructions.
+- English is the default UI language and the fallback for unsupported locales.
+  Russian and Belarusian are for localization only. Keep translated text in
+  `src/locales/ru.json` and `src/locales/be.json`. Use the same keys as `en.json`.
+- Never use translated text to drive logic. Pass stable keys, numbers and
+  diagnostic codes between modules. Check all three locales for missing glyphs
+  and text overflow whenever changing the layout or the English strings.
 
-## Ветки и границы работы
+## Scope and Git
 
-- Разработка идёт в `develop`. До отдельного решения о выпуске не меняй `master`.
-  Для обращения к истории достаточно тега `v0.4.6`. Архивную ветку не создавай.
-- Начинай с `git status --short --branch`. Сохраняй чужие изменения и локальные
-  архивы. Добавляй в коммит явно выбранные файлы. Один коммит решает одну задачу.
-- Не переноси старое приложение целиком. Для повторно используемого кода укажи
-  происхождение, лицензию и причину включения. Код Store изучай как образец.
-- Не публикуй релиз, не создавай тег, не устанавливай приложение на автомобиль
-  и не меняй конфигурацию MGU без явного запроса владельца.
+- Work on `develop`. Start with `git status --short --branch`. Preserve local
+  files and unrelated changes. Stage explicit paths and commit one concern at a time.
+- Leave `master` unchanged until a release is requested. Use tag `v0.4.6` for
+  historical reference. Do not create an archive branch.
+- Read [the plan](docs/plan.md), [Store research](docs/store.md) and
+  [issue #2](https://github.com/DzimaSh/Active-Grille/issues/2) before implementation.
+- Prototype 1 has one screen for both shutter positions and active faults.
+  Leave out menus, inactive tabs, fault details and actuator controls.
+  Wait for vehicle validation before starting another screen.
+- Do not tag, publish a release, install on a vehicle or change MGU configuration
+  without an explicit request. Keep the prototype package ID separate.
 
-## Компоненты
+## Component boundaries
 
-1. Платформа отвечает за жизненный цикл OAP, видимость, фокус, рендерер и связь
-   с MGU. Закрывай подписки и таймеры при завершении. Не опрашивай блок в фоне.
-2. Транспорт принимает только явно разрешённые чтения. Один запрос в полёте.
-   Ограничивай ожидание. Проверяй адрес, сервис, идентификатор и формат ответа.
-3. Модель хранит по каждому полю значение, источник, время последнего успешного
-   чтения и причину недоступности. Не заменяй пропуск нулём. Отделяй недоступную
-   память ошибок от успешного чтения без активных ошибок.
-4. Экран получает готовую модель. Не обращайся к сети, часам, файлам и DME
-   из отрисовки. Предпросмотр использует тот же экран, что и пакет для MGU.
-   Любые демонстрационные значения явно помечай и держи вне пакета.
-5. Когда появятся действия, используй один список целей для отрисовки, касаний
-   и фокуса шайбы. Не дублируй их в системной ленте RHMI. Проверяй BACK,
-   потерю фокуса и отсутствие сенсорного ввода.
+1. Platform adapters own the OAP lifecycle, display, focus and native connections.
+   Pause reads when hidden, covered or asleep. Release resources on shutdown.
+2. Keep the transport read-only with one request in flight and bounded waits.
+   Verify ECU address, service, echoed identifier and payload shape. Recheck
+   visibility at dispatch and discard late replies from previous sessions.
+3. Keep the diagnostic model independent of rendering. Track the last successful
+   value, timestamp and failure per field. Recheck the exact DME index on entry.
+   Never substitute a nearby profile. Expose the observed index on mismatch.
+4. The screen takes a prepared model. Avoid I/O and clocks inside drawing code.
+   Render the same screen in previews and on the head unit. Label synthetic
+   values and keep fixtures out of the installation package.
+5. For future actions, use one geometry and focus order for touch, controller
+   and drawing. Do not duplicate actions in the native RHMI bar. Test BACK,
+   focus changes and operation without touch.
 
-## Достоверность и безопасность
+## Safety and evidence
 
-- До чтения специфичных полей проверь точное соответствие индекса DME профилю.
-  Не подбирай ближайший индекс. Покажи причину остановки и полученный индекс.
-- Различай подтверждённое положение, оценку за интервал, команду блока и
-  неизвестное состояние. Никогда не выдавай команду, целевой угол, шаги или
-  сохранённый замер за текущее физическое положение. Отмечай устаревшие данные.
-- Не теряй показания исправного канала при сбое другого. После ухода с экрана
-  игнорируй запоздалые ответы. При возврате заново проверь профиль.
-- В первом прототипе разрешено только наблюдение. Не включай управление
-  приводами, запуск процедур, запись, смену сессии и очистку ошибок даже
-  за скрытой кнопкой. Будущие тесты требуют отдельного проекта проверок
-  допуска, явного подтверждения, остановки и проверки на автомобиле.
-- Не добавляй в Git SDK BMW, секреты, VIN, идентификаторы владельца и сырые
-  журналы автомобиля. Используй обезличенные данные в тестах и отчётах.
+- Distinguish a confirmed position, a time-bounded estimate, a command and an
+  unknown position. Never present a command, target angle, step count or saved
+  sample as a current physical position. Expire stale values.
+- Isolate failures. A fault-memory failure must preserve usable positions.
+  Missing data and a successful zero count have different meanings.
+- Prototype 1 must not include actuator commands, routines, session changes,
+  writes or fault clearing, even behind hidden controls. Future tests require
+  a separate safety review, explicit confirmation and verified cancellation.
+- Keep BMW SDK files, credentials, VINs, owner identifiers and raw vehicle logs
+  out of Git. Use anonymized examples and document the provenance and license
+  of reused code. Study Store as a reference. Do not import its implementation.
 
-## Проверка изменения
+## Before handoff
 
-- Перед работой прочитай план и критерии текущего этапа в `docs/`, когда они
-  добавлены. Для новой зависимости проверь работу на версии Node.js головного
-  устройства. Код MGU пишется на CommonJS с синтаксисом Node.js 8.7.
-- Для модели проверь нормальный ответ, отсутствие данных, отказ одного поля,
-  просрочку, восстановление и конфликт сигналов. Длительности проверяй
-  с задержками ответов. Для экрана просмотри те же состояния с длинным текстом.
-- До передачи прототипа запусти тесты, собери установочный архив, проверь
-  содержимое пакета и контрольную сумму. Запиши воспроизводимые команды в README.
-- В отчёте разделяй результаты тестов, эмуляции и наблюдений на реальной MGU.
-  Список непроверенного на машине оставляй открытым. Не переходи к следующему
-  экрану, пока владелец не проверил текущий прототип.
+- Use CommonJS and Node.js 8.7-compatible syntax for code installed on MGU.
+  Keep desktop tooling outside the package. Document commands in README.
+- Exercise normal, delayed, rejected, missing, stale and conflicting signals,
+  recovery, complete loss of communication and navigation away from the screen.
+- Run the tests and preview, inspect the USB archive and verify its checksum.
+  Report local tests, simulations and actual MGU observations separately.
+  Keep unverified vehicle acceptance criteria open.
