@@ -38,7 +38,6 @@ function screen(model, language) {
     cv.fillRect(42, 84, 1510, 2, line);
     cv.fillRect(42, 83, 106, 4, blue);
     label(cv, t('title'), 41, 58, 510, 43, white);
-    if (model.demo) label(cv, t('demo'), 534, 55, 122, 27, amber);
     if (model.index) label(cv, 'F150   ' + model.index, 956, 56, 220, 28, muted, 'right');
     const w = Math.min(524, cv.textWidth(message, 30));
     cv.circle(1529 - w, 46, 7, model.connected ? green : amber);

@@ -3,9 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setImmediate: settle } = require('node:timers/promises');
 const { INDEX, TOP, BOTTOM, SYSTEM, FAULTS, request, decode, supported } = require('../src/diagnostics/protocol');
-const { monitor, observation } = require('../src/diagnostics/monitor');
+const { initial, monitor, observation } = require('../src/diagnostics/monitor');
 const { status } = require('../src/model/status');
-const { fixture } = require('../tools/preview');
 
 test('only status identifiers and fault reads can reach the engine ECU', () => {
     for (const id of [INDEX, TOP, BOTTOM, SYSTEM, 0x5427, 0x5432, FAULTS]) {
@@ -35,7 +34,11 @@ test('active grille faults are deduplicated and scoped, unknown and stored-only 
 });
 
 test('limit switches beat estimates and a lower command is never confirmation', () => {
-    const data = fixture('status');
+    const data = initial();
+    data.status = 'connected';
+    data.fields[TOP] = { at: 8000, value: decode(TOP, Buffer.from('624ad20d', 'hex')) };
+    data.fields[BOTTOM] = { at: 8000, value: decode(BOTTOM, Buffer.from('624ad301', 'hex')) };
+    data.fields[FAULTS] = { at: 8000, value: decode(FAULTS, Buffer.from('5902ff13820601', 'hex')) };
     data.counters = [{ end: 8100, position: 'closed' }, null];
     const model = status(data, 9000);
     assert.equal(model.upper.state, 'open');

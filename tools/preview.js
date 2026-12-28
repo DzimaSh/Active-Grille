@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { screen } = require('../src/ui/screen');
+const { translate } = require('../src/ui/translate');
 const { Canvas } = require('../src/vendor/canvas');
 const { play } = require('../src/vendor/record');
 const { status } = require('../src/model/status');
@@ -34,7 +35,8 @@ function fixture(name) {
 
 function png(name, language = 'en') {
     const model = status(fixture(name), name === 'stale' ? 60000 : 9000);
-    const frame = screen(Object.assign(model, { demo: true }), language);
+    const frame = screen(model, language);
+    frame.text(translate(language)('demo'), 534, 55, 27, '#ffbb5c');
     return play(frame.words(), new Canvas(frame.w, frame.h)).png();
 }
 
