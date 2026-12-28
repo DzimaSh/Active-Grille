@@ -30,6 +30,17 @@ or create a native button bar. Before adding a second page, verify embed support
 actual screen geometry and focus events on the target head unit. Use one action
 ID for touch and controller input.
 
+### Prototype placement
+
+The prototype records a 1600 × 520 frame. Its planned origin is (124, 82) on
+the renderer's 1920 × 720 coordinate system. These are integration assumptions
+to verify on the car. When the renderer reports an app area, the whole frame
+must fit. A different screen size or insufficient space keeps the image in
+`MAIN_GFX`. The app uses that RHMI cell until the renderer confirms display.
+If RHMI refuses a temporary image, it retries in the app's resource directory.
+The [protocol replay test](../tests/replay.py) compares the contents of the
+frame. Only the head unit can demonstrate that the compositor places it correctly.
+
 ## Distribution
 
 The [Store catalog format](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/docs/PUBLISHING.md#L136-L166) requires a numeric
@@ -39,7 +50,8 @@ catalog with file sizes and hashes. Exclude Store code, Store artwork and BMW SD
 
 ## Display checks
 
-1. Compare a static reference frame with GPU and software output for the same data.
+1. Open the installed app on iDrive 7. Check the first frame and a live update
+   against independently verified readings. Note the rendering mode if known.
 2. Check cropping, duplicate labels, stale frames and the absence of a native bar.
 3. Open a system dialog. It must take precedence. On return, verify a fresh
    profile check and updated values.

@@ -63,6 +63,11 @@
   Keep desktop tooling outside the package. Document commands in README.
 - Exercise normal, delayed, rejected, missing, stale and conflicting signals,
   recovery, complete loss of communication and navigation away from the screen.
-- Run the tests and preview, inspect the USB archive and verify its checksum.
-  Report local tests, simulations and actual MGU observations separately.
-  Keep unverified vehicle acceptance criteria open.
+- Test the unpacked application entry point. Inspect the RHMI description,
+  USB catalog and checksums, and replay the recorded protocol stream with
+  the pinned Store renderer on Node.js 8.7 in CI. A preview is a layout aid
+  only. Never accept a screen based on a demo, screenshot or stub alone.
+- Require physical iDrive 7 verification for display acceptance. Record the
+  head unit software, placement, clipping, focus, BACK, reopen and fallback
+  results. Report simulations and vehicle observations separately. Keep
+  unverified vehicle acceptance criteria open.
