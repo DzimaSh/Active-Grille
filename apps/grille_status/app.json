@@ -1,0 +1,28 @@
+{
+  "id": "grille_status",
+  "title": "Active Grille Lab",
+  "version": "0.1.0",
+  "description": "Read-only prototype for BMW iDrive 7. Shows radiator shutter positions and active faults on DME8FF_R.",
+  "vendor": "DzimaSh",
+  "loggingId": "AGST",
+  "mguHmi": [
+    "ID7"
+  ],
+  "autostart": false,
+  "signals": {
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "vehicle sleep detection",
+      "VehicleCondition": "rs",
+      "vehicleConditionNoCrc": "rs"
+    }
+  }
+}
