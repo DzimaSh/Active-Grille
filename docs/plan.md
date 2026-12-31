@@ -7,7 +7,7 @@ whether there are active faults. Target BMW MGU iDrive 7 with the DME8FF_R
 profile first. Deliver one screen at a time with an installable package.
 Record bench and vehicle results separately.
 
-## 1. Shutter status · current prototype
+## 1. Shutter status · version 0.5.0
 
 Open the summary immediately. A grille diagram on the left identifies the two
 sections. Each row on the right includes position, evidence and active faults.
@@ -31,7 +31,7 @@ A catalog entry alone cannot establish that a specific car supplies the value.
 
 ### Vehicle acceptance
 
-- [ ] Install the separate prototype via Store. Open it while parked.
+- [ ] Update Active Grille from 0.4.6 via Store. Check for one launcher entry and open it while parked.
 - [ ] Record MGU version, rendering mode, DME index, field availability and
       update times. Exclude VINs and raw logs.
 - [ ] Compare both sections against independent observations without commanding

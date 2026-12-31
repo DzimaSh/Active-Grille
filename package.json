@@ -1,7 +1,7 @@
 {
-  "name": "active-grille-lab",
-  "version": "0.1.0",
-  "description": "Read-only radiator shutter status prototype for BMW iDrive 7",
+  "name": "active-grille-id7",
+  "version": "0.5.0",
+  "description": "Read-only radiator shutter monitor for BMW iDrive 7",
   "private": true,
   "scripts": {
     "build": "python3 -B tools/build.py",

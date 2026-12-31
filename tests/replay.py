@@ -1,4 +1,5 @@
 """Compare a real mgu-render replay with the RHMI output of the same packaged process."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,10 +12,11 @@ renderer = Path(sys.argv[1]).resolve()
 out = Path("build/replay").resolve()
 out.mkdir(parents=True, exist_ok=True)
 os.environ.update(EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1")
+app = json.loads(Path("apps/active_grille/app.json").read_text())
 
 for lang in ["en", "ru", "be"]:
     folder = Path("build") if lang == "en" else Path("build") / lang
-    package, = folder.glob("grille_status@*.tgz")
+    package = folder / "{id}@{version}.tgz".format(**app)
     capture = str(out / lang)
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["tar", "-xzf", package, "-C", tmp], check=True)

@@ -1,4 +1,4 @@
-"""Build the ID7 prototype. OAP metadata adapted from MGU App Kit, see src/vendor/LICENSE."""
+"""Build Active Grille for ID7. OAP metadata adapted from MGU App Kit, see src/vendor/LICENSE."""
 import argparse
 import gzip
 import hashlib
@@ -31,7 +31,7 @@ def write_json(path, data):
 
 def write_resources(base, spec, icon):
     app = spec["id"]
-    icon_name = app + ".png"
+    icon_name = app + "_icon.png"
     description = base / "uiDescriptions" / "ID7"
     description.mkdir(parents=True, exist_ok=True)
     for filename in ("application.xml", "uiDescription.json"):
@@ -40,7 +40,7 @@ def write_resources(base, spec, icon):
     (common / "images").mkdir(parents=True)
     (common / "images" / icon_name).write_bytes(icon)
     for language in LANGS:
-        write_json(common / "texts" / (language + ".json"), {"SID_GRILLE_TITLE": spec["title"]})
+        write_json(common / "texts" / (language + ".json"), {"SID_ACTIVE_GRILLE_TITLE": spec["title"]})
     write_json(base / "application.json", {
         "schemaVersion": "1.3.0",
         "application": {
@@ -60,7 +60,7 @@ def write_resources(base, spec, icon):
             }],
             "entryPoints": [{
                 "name": app.upper() + "_ENTRY", "uuid": u(app, "entry"),
-                "textId": "SID_GRILLE_TITLE", "icon": icon_name,
+                "textId": "SID_ACTIVE_GRILLE_TITLE", "icon": icon_name,
                 "insertionStateId": 20974, "insertionFocusId": 2,
                 "insertionMode": "INSERT_BELOW", "insertionOrder": 0,
                 "insertionPriority": 0, "previewType": "NONE", "bookmarkable": True,
@@ -150,7 +150,7 @@ def usb_catalog(folder, package, spec, icon):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", nargs="?", choices=["grille_status"], default="grille_status")
+    parser.add_argument("app", nargs="?", choices=["active_grille"], default="active_grille")
     parser.add_argument("--package-only", action="store_true")
     parser.add_argument("--language", choices=["en", "ru", "be"], default="en")
     args = parser.parse_args()
@@ -168,12 +168,12 @@ def main():
     print(package.name, hashlib.sha256(package.read_bytes()).hexdigest())
     if args.package_only:
         return
-    usb = out / ("Active-Grille-Lab-" + spec["version"] + "-" + args.language + "-USB.zip")
+    usb = out / ("Active-Grille-" + spec["version"] + "-" + args.language + "-USB.zip")
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         usb_catalog(Path(tmp), package, spec, icon)
         with zipfile.ZipFile(usb, "w") as bundle:
             for file in sorted(Path(tmp).iterdir()):
-                entry = zipfile.ZipInfo("mgu-repo/Active-Grille-Lab/" + file.name, (2026, 1, 1, 0, 0, 0))
+                entry = zipfile.ZipInfo("mgu-repo/Active-Grille/" + file.name, (2026, 1, 1, 0, 0, 0))
                 entry.external_attr = 0o100644 << 16
                 bundle.writestr(entry, file.read_bytes())
     checksum = hashlib.sha256(usb.read_bytes()).hexdigest() + "  " + usb.name

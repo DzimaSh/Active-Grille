@@ -1,10 +1,10 @@
 {
-  "id": "grille_status",
-  "title": "Active Grille Lab",
-  "version": "0.1.0",
-  "description": "Read-only prototype for BMW iDrive 7. Shows radiator shutter positions and active faults on DME8FF_R.",
+  "id": "active_grille",
+  "title": "Active Grille",
+  "version": "0.5.0",
+  "description": "Read-only radiator shutter status and active faults for BMW iDrive 7 with DME8FF_R.",
   "vendor": "DzimaSh",
-  "loggingId": "AGST",
+  "loggingId": "AGRL",
   "mguHmi": [
     "ID7"
   ],

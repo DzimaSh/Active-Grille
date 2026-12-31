@@ -37,7 +37,7 @@ function setup(t, refuseRam = false) {
             assert.ok(handles.has(file));
             images.push(fs.readFileSync(file));
         } }),
-    }, 'grille_status', { info() {}, warn() {} }, resources);
+    }, 'active_grille', { info() {}, warn() {} }, resources);
     t.after(() => {
         screen.close();
         assert.equal(handles.size, 0);

@@ -1,6 +1,6 @@
-# Active Grille Lab
+# Active Grille
 
-A read-only radiator shutter monitor for **BMW iDrive 7**. The first prototype
+A read-only radiator shutter monitor for **BMW iDrive 7**. Version **0.5.0**
 opens directly to the upper and lower shutters, active faults and DME connection
 status. It has no buttons, test controls or native action bar.
 
@@ -10,6 +10,30 @@ matching index does not guarantee that a specific car supplies every value.
 
 [Issue #2](https://github.com/DzimaSh/Active-Grille/issues/2) · [Roadmap](docs/plan.md)
 · [Store research](docs/store.md) · [Development rules](AGENTS.md)
+
+## Update from 0.4.6
+
+**This update removes actuator tests, fault details and the tabbed interface.**
+The app only reads shutter status and active faults. See the
+[release notes](docs/releases/0.5.0.md).
+
+With the car parked, close other diagnostic apps and open
+[MGU Store](https://github.com/robertnisipeanu/mgu-store).
+
+- **Existing source on master or Releases** — Choose **Check now → Active Grille
+  → Update to 0.5.0**. Keep the existing source and installation.
+- **First installation** — Choose **Sources → Add source → GitHub**, enter
+  `DzimaSh/Active-Grille`, select **Branch → master**, then install **Active Grille**.
+- **USB** — Download the [English](https://github.com/DzimaSh/Active-Grille/releases/download/v0.5.0/Active-Grille-0.5.0-en-USB.zip),
+  [Russian](https://github.com/DzimaSh/Active-Grille/releases/download/v0.5.0/Active-Grille-0.5.0-ru-USB.zip)
+  or [Belarusian](https://github.com/DzimaSh/Active-Grille/releases/download/v0.5.0/Active-Grille-0.5.0-be-USB.zip)
+  ZIP. Extract one ZIP to the USB root so the catalog is at
+  `mgu-repo/Active-Grille/catalog.json`. Leave the TGZ intact. In Store, open
+  **USB → Active Grille**.
+
+The GitHub build is English. All languages share the same app ID and version.
+The earlier Active Grille Lab test build used a separate ID and will not be
+upgraded by this package.
 
 ## Reading the screen
 
@@ -39,7 +63,7 @@ No package installation or vehicle SDK is required for local checks.
 npm test
 npm run build
 cd build
-shasum -a 256 -c Active-Grille-Lab-0.1.0-en-USB.zip.sha256
+shasum -a 256 -c Active-Grille-0.5.0-en-USB.zip.sha256
 ```
 
 The default build uses English. For a localized package run
@@ -49,16 +73,10 @@ repository root. These produce separate USB archives under `build/ru/` and
 
 ## Vehicle check
 
-1. Use a parked car equipped with active shutters, MGU iDrive 7 and
-   [MGU Store](https://github.com/robertnisipeanu/mgu-store).
-   Close other diagnostic apps.
-2. Extract the selected ZIP to the USB root. Keep the inner TGZ intact.
-   The catalog path is `mgu-repo/Active-Grille-Lab/catalog.json`.
-3. In Store, open USB and select **Active Grille Lab**. The prototype ID is
-   `grille_status`. The source branch `develop` builds the English package.
-4. Follow the [vehicle acceptance checklist](docs/plan.md#vehicle-acceptance).
-   Include the app version, DME index, which values appeared, and where any
-   clipping or stale data occurred. Exclude VINs, account details and raw logs.
+Follow the [vehicle acceptance checklist](docs/plan.md#vehicle-acceptance)
+while parked. Record the previous and current app versions, MGU software,
+DME index, which values appeared, and where any clipping or stale data occurred.
+Exclude VINs, account details and raw logs.
 
 ## What the tests cover
 

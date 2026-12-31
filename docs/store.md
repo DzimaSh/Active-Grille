@@ -32,7 +32,7 @@ ID for touch and controller input.
 
 ### Prototype placement
 
-The prototype records a 1600 × 520 frame. Its planned origin is (124, 82) on
+Active Grille records a 1600 × 520 frame. Its planned origin is (124, 82) on
 the renderer's 1920 × 720 coordinate system. These are integration assumptions
 to verify on the car. When the renderer reports an app area, the whole frame
 must fit. A different screen size or insufficient space keeps the image in
@@ -44,9 +44,11 @@ frame. Only the head unit can demonstrate that the compositor places it correctl
 ## Distribution
 
 The [Store catalog format](https://github.com/robertnisipeanu/mgu-store/blob/ba9ff4ec1cdb08e773c54020e2a910d1c54278f8/docs/PUBLISHING.md#L136-L166) requires a numeric
-`x.y.z` version matching the package. Use `grille_status` version `0.1.0` for the
-prototype to avoid replacing an existing installation. Ship a relative USB
-catalog with file sizes and hashes. Exclude Store code, Store artwork and BMW SDK files.
+`x.y.z` version matching the package. Version 0.5.0 keeps the
+`active_grille` package ID, logging ID and RHMI UUIDs from 0.4.6. Store lists a
+single app. The English package is the GitHub release asset for Store. Each
+localized USB ZIP has its own relative catalog with file sizes and hashes.
+Exclude Store code, Store artwork and BMW SDK files.
 
 ## Display checks
 

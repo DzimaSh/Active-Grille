@@ -24,7 +24,7 @@
   Leave out menus, inactive tabs, fault details and actuator controls.
   Wait for vehicle validation before starting another screen.
 - Do not tag, publish a release, install on a vehicle or change MGU configuration
-  without an explicit request. Keep the prototype package ID separate.
+  without an explicit request. Keep the `active_grille` ID for in-place updates.
 
 ## Component boundaries
 

@@ -17,7 +17,7 @@
         "3": {
           "type": "title",
           "name": "MAIN_TITLE",
-          "rows": [{"Text": {"value": "SID_GRILLE_TITLE", "type": "StringId"}}]
+          "rows": [{"Text": {"value": "SID_ACTIVE_GRILLE_TITLE", "type": "StringId"}}]
         }
       }
     }
